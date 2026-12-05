@@ -53,6 +53,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 <div class="tools">
   <button id="t3d" title="2D / 3D">3D</button>
   <button id="tBase" title="Druh mapy"><svg viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></button>
+  <button id="tKk7" title="Mapa termík z reálnych letov (KK7)" style="font-size:12px">KK7</button>
   <button id="tAdd" title="Pridať vlastné miesto"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><path d="M12 7v6M9 10h6"/></svg></button>
   <button id="tHome" title="Celé Slovensko"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10h-6v-6H9v6H3z"/></svg></button>
 </div>
@@ -222,13 +223,16 @@ const map=new maplibregl.Map({container:"map",center:[19.6,48.75],zoom:7.3,pitch
     dark:{type:"raster",tiles:[ESRI+"Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"],tileSize:256,maxzoom:16,attribution:"© Esri"},
     lbl:{type:"raster",tiles:[ESRI+"Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"],tileSize:256,maxzoom:18},
     dem:{type:"raster-dem",tiles:["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],encoding:"terrarium",tileSize:256,maxzoom:14,attribution:"Terén: Mapzen/AWS"},
+    kk7:{type:"raster",tiles:["https://thermal.kk7.ch/tiles/thermals_all_all/{z}/{x}/{y}.png?src=letova-mapa"],tileSize:256,scheme:"tms",maxzoom:12,attribution:"Termiky © thermal.kk7.ch (CC BY-NC-SA 4.0)"},
     hs:{type:"raster-dem",tiles:["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],encoding:"terrarium",tileSize:256,maxzoom:14}},
    layers:[
     {id:"sat",type:"raster",source:"sat",layout:{visibility:"visible"}},
     {id:"topo",type:"raster",source:"topo",layout:{visibility:"none"}},
     {id:"dark",type:"raster",source:"dark",layout:{visibility:"none"}},
     {id:"hs",type:"hillshade",source:"hs",paint:{"hillshade-exaggeration":0.25,"hillshade-shadow-color":"#000"}},
+    {id:"kk7",type:"raster",source:"kk7",layout:{visibility:"none"},paint:{"raster-opacity":0.8}},
     {id:"lbl",type:"raster",source:"lbl"}]}});
+function setKk7(on){st.kk7=on;saveUI();$("tKk7").classList.toggle("on",on);if(map.getLayer("kk7"))map.setLayoutProperty("kk7","visibility",on?"visible":"none");legend()}
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),"bottom-left");
 {const cc=map.getCanvasContainer();["heat","wind"].forEach(id=>cc.appendChild($(id)));}
 const lowz=()=>document.body.classList.toggle("lowz",map.getZoom()<8.3);
@@ -238,7 +242,7 @@ function setBase(b){st.base=b;saveUI();["sat","topo","dark"].forEach(k=>map.getL
 function set3d(on){st.d3=on;saveUI();$("t3d").textContent=on?"3D":"2D";$("t3d").classList.toggle("on",on);
   if(on){map.setTerrain({source:"dem",exaggeration:1.4});map.easeTo({pitch:Math.max(map.getPitch(),45)})}else{map.setTerrain(null);map.easeTo({pitch:0,bearing:0})}}
 map.on("load",()=>{
-  setBase(st.base);set3d(st.d3);
+  setBase(st.base);set3d(st.d3);setKk7(!!st.kk7);
   map.addSource("fans",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
   map.addLayer({id:"fanF",type:"fill",source:"fans",minzoom:10,paint:{"fill-color":["get","c"],"fill-opacity":0.35}});
   map.addLayer({id:"fanL",type:"line",source:"fans",minzoom:10,paint:{"line-color":["get","c"],"line-width":2}});
@@ -532,7 +536,7 @@ function drawHeat(){
 }
 function legend(){
   const L2={termika:["termika","linear-gradient(90deg,rgba(255,235,120,.6),#ffaa32,#f05028,#aa1e8c)","slabá → silná"],oblaky:["oblačnosť","linear-gradient(90deg,transparent,#dce1e8)","jasno → zamračené"],dazd:["zrážky","linear-gradient(90deg,rgba(60,140,255,.4),#1e5aff,#7828dc)","slabé → silné"]}[st.lay];
-  $("leg").innerHTML=`<span>● <b style="color:var(--ok)">dá sa lietať</b> <b style="color:var(--meh)">hraničné</b> <b style="color:var(--bad)">nelietať</b></span>`+(L2?`<span>${L2[0]}: <i class="grad" style="background:${L2[1]}"></i> ${L2[2]}</span>`:"")+`<span>prúdy vetra: <i class="grad" style="background:linear-gradient(90deg,#ffffff,#9be7ff,#ffe14d,#ff3d6e)"></i> 0 → 10+ m/s</span>`;
+  $("leg").innerHTML=`<span>● <b style="color:var(--ok)">dá sa lietať</b> <b style="color:var(--meh)">hraničné</b> <b style="color:var(--bad)">nelietať</b></span>`+(L2?`<span>${L2[0]}: <i class="grad" style="background:${L2[1]}"></i> ${L2[2]}</span>`:"")+(st.kk7?`<span>KK7: farebné škvrny = miesta, kde piloti reálne točili termiku (z tisícov letov)</span>`:"")+`<span>prúdy vetra: <i class="grad" style="background:linear-gradient(90deg,#ffffff,#9be7ff,#ffe14d,#ff3d6e)"></i> 0 → 10+ m/s</span>`;
 }
 
 /* ---------- animácia vetra ---------- */
@@ -571,6 +575,7 @@ syncBtns();
 $("gLay").onclick=e=>{const b=e.target.closest("[data-l]");if(!b)return;st.lay=b.dataset.l;saveUI();syncBtns();drawHeat()};
 $("lev").onchange=e=>{st.lev=e.target.value;saveUI();resetP()};
 $("t3d").onclick=()=>set3d(!st.d3);
+$("tKk7").onclick=()=>{setKk7(!st.kk7);if(st.kk7&&st.lay==="termika"){st.lay="ziadna";saveUI();syncBtns();drawHeat()}};
 $("tHome").onclick=()=>{closeCard();map.flyTo({center:[19.6,48.75],zoom:7.3,pitch:st.d3?45:0,bearing:0})};
 $("tBase").onclick=()=>{$("bdlg").hidden=false;$("bdlg").querySelectorAll("[data-b]").forEach(b=>b.classList.toggle("on",b.dataset.b===st.base))};
 $("bdlg").onclick=e=>{const b=e.target.closest("[data-b]");if(b){setBase(b.dataset.b);$("bdlg").hidden=true}else if(e.target.id==="bC"||e.target===$("bdlg"))$("bdlg").hidden=true};
