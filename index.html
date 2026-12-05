@@ -254,7 +254,7 @@ let times=[],idx=[],cur=0,grid=null,selId=null,markers=[];
 
 /* ---------- mapa ---------- */
 const ESRI="https://server.arcgisonline.com/ArcGIS/rest/services/";
-const map=new maplibregl.Map({container:"map",center:[19.6,48.75],zoom:7.3,pitch:st.d3?45:0,maxPitch:70,attributionControl:{compact:true},
+const map=new maplibregl.Map({container:"map",center:[19.6,48.75],zoom:7.3,pitch:0,maxPitch:70,maxBounds:[[14.8,46.6],[24.8,50.7]],renderWorldCopies:false,fadeDuration:150,attributionControl:{compact:true},
   style:{version:8,sources:{
     sat:{type:"raster",tiles:[ESRI+"World_Imagery/MapServer/tile/{z}/{y}/{x}"],tileSize:256,maxzoom:18,attribution:"© Esri"},
     topo:{type:"raster",tiles:["https://a.tile.opentopomap.org/{z}/{x}/{y}.png","https://b.tile.opentopomap.org/{z}/{x}/{y}.png","https://c.tile.opentopomap.org/{z}/{x}/{y}.png"],tileSize:256,maxzoom:15,attribution:"© OpenStreetMap, OpenTopoMap"},
@@ -264,6 +264,7 @@ const map=new maplibregl.Map({container:"map",center:[19.6,48.75],zoom:7.3,pitch
     kk7:{type:"raster",tiles:["https://thermal.kk7.ch/tiles/thermals_all_all/{z}/{x}/{y}.png?src=letova-mapa"],tileSize:256,scheme:"tms",maxzoom:12,attribution:"Termiky © thermal.kk7.ch (CC BY-NC-SA 4.0)"},
     hs:{type:"raster-dem",tiles:["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],encoding:"terrarium",tileSize:256,maxzoom:14}},
    layers:[
+    {id:"bg",type:"background",paint:{"background-color":"#26354a"}},
     {id:"sat",type:"raster",source:"sat",layout:{visibility:"visible"}},
     {id:"topo",type:"raster",source:"topo",layout:{visibility:"none"}},
     {id:"dark",type:"raster",source:"dark",layout:{visibility:"none"}},
@@ -277,8 +278,11 @@ const lowz=()=>document.body.classList.toggle("lowz",map.getZoom()<8.3);
 map.on("zoom",lowz);lowz();
 function setBase(b){st.base=b;saveUI();["sat","topo","dark"].forEach(k=>map.getLayer(k)&&map.setLayoutProperty(k,"visibility",k===b?"visible":"none"));
   map.setPaintProperty("hs","hillshade-exaggeration",b==="dark"?0.6:b==="topo"?0.1:0.25)}
+let terOn=false;
+function terrainSync(){const want=st.d3&&map.getZoom()>=9;if(want!==terOn){terOn=want;map.setTerrain(want?{source:"dem",exaggeration:1.4}:null)}}
 function set3d(on){st.d3=on;saveUI();$("t3d").textContent=on?"3D":"2D";$("t3d").classList.toggle("on",on);
-  if(on){map.setTerrain({source:"dem",exaggeration:1.4});map.easeTo({pitch:Math.max(map.getPitch(),45)})}else{map.setTerrain(null);map.easeTo({pitch:0,bearing:0})}}
+  terrainSync();if(on){if(map.getZoom()>=9.5)map.easeTo({pitch:Math.max(map.getPitch(),50)})}else map.easeTo({pitch:0,bearing:0})}
+map.on("zoomend",terrainSync);
 map.on("load",()=>{
   setBase(st.base);set3d(st.d3);setKk7(!!st.kk7);
   map.addSource("fans",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
@@ -333,26 +337,34 @@ function climbAt(T,Td,blh,sw){
 /* ---------- načítanie ---------- */
 const SV="temperature_2m,dew_point_2m,cloud_cover,cloud_cover_low,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cape,lifted_index,boundary_layer_height,shortwave_radiation,wind_speed_850hPa,wind_direction_850hPa,wind_speed_700hPa,wind_direction_700hPa";
 const GV="temperature_2m,dew_point_2m,cloud_cover,precipitation,wind_speed_10m,wind_direction_10m,wind_speed_850hPa,wind_direction_850hPa,wind_speed_700hPa,wind_direction_700hPa,boundary_layer_height,shortwave_radiation";
-async function om(pts,vars){
-  const out=[];
-  for(let i=0;i<pts.length;i+=40){
-    const c=pts.slice(i,i+40);
+/* jednoduchá cache v prehliadači (IndexedDB) – predpoveď platí 45 minút, ďalšie otvorenie je okamžité */
+const IDB=(()=>{let dbp=null;const open=()=>dbp||(dbp=new Promise((res,rej)=>{try{const r=indexedDB.open("letova-mapa",1);r.onupgradeneeded=()=>r.result.createObjectStore("c");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}));
+  const tx=(m,f)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction("c",m),q=f(t.objectStore("c"));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
+  return{get:k=>tx("readonly",o=>o.get(k)).catch(()=>null),set:(k,v)=>tx("readwrite",o=>o.put(v,k)).catch(()=>null)}})();
+const TTL=45*60e3;
+async function om(pts,vars,prog){
+  const ch=[];for(let i=0;i<pts.length;i+=40)ch.push(pts.slice(i,i+40));
+  let done=0;
+  const parts=await Promise.all(ch.map(async c=>{
     const u="https://api.open-meteo.com/v1/forecast?latitude="+c.map(p=>p.la.toFixed(3)).join(",")+"&longitude="+c.map(p=>p.lo.toFixed(3)).join(",")+"&hourly="+vars+"&wind_speed_unit=kmh&timezone=Europe%2FBratislava&forecast_days=7";
-    const r=await fetch(u);if(!r.ok)throw new Error("server "+r.status);
-    let j=await r.json();if(!Array.isArray(j))j=[j];out.push(...j);
-  }
-  return out;
+    const hit=await IDB.get(u);
+    let j;if(hit&&Date.now()-hit.t<TTL)j=hit.d;
+    else{const r=await fetch(u);if(!r.ok)throw new Error("server "+r.status);j=await r.json();if(!Array.isArray(j))j=[j];IDB.set(u,{t:Date.now(),d:j})}
+    done++;prog&&prog(done/ch.length);return j}));
+  return parts.flat();
 }
-async function loadSites(list){
-  const res=await om(list,SV);
+async function loadSites(list,prog){
+  const res=await om(list,SV,prog);
   res.forEach((x,k)=>{const s=list[k];s.ge=x.elevation||0;s.f=x.hourly.time.map((t,i)=>calc(x.hourly,i,s,s.ge));if(!times.length)times=x.hourly.time.map(t=>new Date(t))});
 }
 async function loadAll(){
-  $("msg").textContent="Načítavam predpoveď pre štartovačky…";
-  try{await loadSites(sites)}catch(e){$("msg").textContent="Predpoveď sa nepodarilo načítať ("+e.message+"). Skontroluj internet.";return}
-  setupTime();buildMarkers();refresh();
+  buildMarkers();refresh();
+  $("msg").textContent="Načítavam predpoveď…";
+  const g=loadGrid().then(()=>true,()=>false);
+  try{await loadSites(sites,f=>{$("msg").textContent=`Načítavam predpoveď… ${Math.round(f*100)} %`})}catch(e){$("msg").textContent="Predpoveď sa nepodarilo načítať ("+e.message+"). Skontroluj internet.";return}
+  setupTime();refresh();
   $("msg").textContent="Načítavam vietor pre mapu…";
-  try{await loadGrid();$("msg").textContent="";drawHeat();resetP()}catch(e){$("msg").textContent="Animácia vetra sa nenačítala – štartovačky fungujú."}
+  if(await g){$("msg").textContent="";drawHeat();resetP()}else $("msg").textContent="Animácia vetra sa nenačítala – štartovačky fungujú.";
 }
 async function loadGrid(){
   const lats=[],lons=[];for(let a=47.7;a<=49.75;a+=0.3)lats.push(+a.toFixed(2));for(let o=16.8;o<=22.7;o+=0.45)lons.push(+o.toFixed(2));
@@ -690,7 +702,7 @@ $("bGear").onclick=()=>document.querySelector(".bar").classList.toggle("open");
 $("wmode").onchange=e=>{st.wmode=e.target.value;saveUI();resetP();legend()};
 $("t3d").onclick=()=>set3d(!st.d3);
 $("tKk7").onclick=()=>{setKk7(!st.kk7);if(st.kk7&&st.lay==="termika"){st.lay="ziadna";saveUI();syncBtns();drawHeat()}};
-$("tHome").onclick=()=>{closeCard();map.flyTo({center:[19.6,48.75],zoom:7.3,pitch:st.d3?45:0,bearing:0})};
+$("tHome").onclick=()=>{closeCard();map.flyTo({center:[19.6,48.75],zoom:7.3,pitch:0,bearing:0})};
 $("tBase").onclick=()=>{$("bdlg").hidden=false;$("bdlg").querySelectorAll("[data-b]").forEach(b=>b.classList.toggle("on",b.dataset.b===st.base))};
 $("bdlg").onclick=e=>{const b=e.target.closest("[data-b]");if(b){setBase(b.dataset.b);$("bdlg").hidden=true}else if(e.target.id==="bC"||e.target===$("bdlg"))$("bdlg").hidden=true};
 
