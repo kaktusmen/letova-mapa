@@ -508,7 +508,7 @@ function openCard(id,fly){
   <div class="rose">${rose(s,x)}<div>
     <p><b>${hh(times[i])}</b> – ${x.lv===2?"✅ vhodné":x.lv===1?"⚠️ hraničné":"⛔ nevhodné"}</p>
     <p>Zelené výseky = smery štartu.</p>
-    <p>Šípka = odkiaľ fúka: <b>${x.ws<3.6?"bezvetrie, ":""}${comp(x.wd)}</b>, ${windW(x.ws)} <b>${ms(x.ws)} m/s</b>.${s.mx?` Limit ${ms(s.mx)} m/s.`:""}</p>
+    <p>Šípka = odkiaľ fúka: <b>${comp(x.wd)}</b>, ${windW(x.ws)} <b>${ms(x.ws)} m/s</b>.${s.mx?` Limit ${ms(s.mx)} m/s.`:""}</p>
     ${x.why.length?`<p style="color:#fbbf24">${esc(x.why.join(", "))}</p>`:""}
     ${x.up?`<p style="color:#93c5fd">↗ ${esc(x.up)}</p>`:""}
   </div></div>
@@ -609,25 +609,42 @@ function legend(){
 
 /* ---------- animácia vetra ---------- */
 const wc=$("wind"),wx=wc.getContext("2d");let parts=[],running=true;
+let ARR=[],ARRG=90;
 function drawArrows(){
   const ac=$("arw"),wx=ac.getContext("2d");ac.width=ac.clientWidth;ac.height=ac.clientHeight;
-  wx.clearRect(0,0,ac.width,ac.height);
+  wx.clearRect(0,0,ac.width,ac.height);ARR=[];
   if(!grid||!(st.wmode==="sipky"||st.wmode==="oboje"))return;
-  const kind="w"+st.lev,G=Math.max(70,Math.min(110,wc.width/12));
-  wx.lineCap="round";wx.lineJoin="round";wx.font="600 11px Figtree,system-ui,sans-serif";wx.textAlign="center";
+  const kind="w"+st.lev,G=ARRG=Math.max(70,Math.min(110,ac.width/12));
   for(let y=G/2+40;y<ac.height-20;y+=G)for(let x=G/2;x<ac.width;x+=G){
     const ll=map.unproject([x,y]);const uv=gval(ll.lat,ll.lng,q=>pval(q,kind));if(!uv)continue;
     const sp=Math.hypot(uv[0],uv[1]),m=sp/3.6;
-    if(m<0.8){wx.strokeStyle="rgba(255,255,255,.75)";wx.lineWidth=2;wx.beginPath();wx.arc(x,y,5,0,7);wx.stroke();
-      wx.fillStyle="rgba(255,255,255,.85)";wx.fillText("bezv.",x,y+18);continue}
+    if(m<0.8){ARR.push({x,y,m,calm:1});continue}
     const e=1e-3,a=map.project([ll.lng,ll.lat]),b=map.project([ll.lng+uv[0]/sp*e/Math.cos(ll.lat*Math.PI/180),ll.lat+uv[1]/sp*e]);
     let dx=b.x-a.x,dy=b.y-a.y;const dl=Math.hypot(dx,dy)||1;dx/=dl;dy/=dl;
-    const L=Math.min(G*0.42,14+m*4),x0=x-dx*L/2,y0=y-dy*L/2,x1=x+dx*L/2,y1=y+dy*L/2,h=7;
-    const col=m<3?"#ffffff":m<5.5?"#9be7ff":m<8?"#ffe14d":"#ff5d7a";
+    ARR.push({x,y,m,dx,dy,L:Math.min(G*0.38,14+m*4),col:m<3?"#ffffff":m<5.5?"#9be7ff":m<8?"#ffe14d":"#ff5d7a",ph:Math.random()});
+  }
+  paintArrows(performance.now());
+}
+function paintArrows(t){
+  const ac=$("arw"),wx=ac.getContext("2d");wx.clearRect(0,0,ac.width,ac.height);
+  if(!ARR.length)return;
+  const anim=!matchMedia("(prefers-reduced-motion: reduce)").matches,D=ARRG*0.5;
+  wx.lineCap="round";wx.lineJoin="round";wx.font="600 11px Figtree,system-ui,sans-serif";wx.textAlign="center";
+  for(const A of ARR){
+    const {x,y,m}=A;
+    if(A.calm){wx.globalAlpha=1;wx.strokeStyle="rgba(255,255,255,.75)";wx.lineWidth=2;wx.beginPath();wx.arc(x,y,5,0,7);wx.stroke();
+      wx.fillStyle="rgba(255,255,255,.85)";wx.fillText("bezv.",x,y+18);continue}
+    const {dx,dy,L,col}=A,h=7;
+    /* šípka sa posúva v smere vetra, rýchlejšie pri silnejšom vetre, a plynule sa objaví/zmizne */
+    let f=anim?((t/1000)*(0.25+m*0.12)+A.ph)%1:0.5;
+    const off=(f-0.5)*D,alpha=anim?Math.min(1,Math.sin(f*Math.PI)*1.6):1;
+    const cx=x+dx*off,cy=y+dy*off,x0=cx-dx*L/2,y0=cy-dy*L/2,x1=cx+dx*L/2,y1=cy+dy*L/2;
     const path=()=>{wx.beginPath();wx.moveTo(x0,y0);wx.lineTo(x1,y1);wx.moveTo(x1-dx*h-dy*h*0.7,y1-dy*h+dx*h*0.7);wx.lineTo(x1,y1);wx.lineTo(x1-dx*h+dy*h*0.7,y1-dy*h-dx*h*0.7)};
+    wx.globalAlpha=alpha;
     wx.strokeStyle="rgba(0,0,0,.55)";wx.lineWidth=5;path();wx.stroke();
     wx.strokeStyle=col;wx.lineWidth=2.4;path();wx.stroke();
-    wx.fillStyle="rgba(0,0,0,.55)";wx.fillText(m.toFixed(1),x+1,y+L/2+13);wx.fillStyle=col;wx.fillText(m.toFixed(1),x,y+L/2+12);
+    wx.globalAlpha=1;
+    wx.fillStyle="rgba(0,0,0,.6)";wx.fillText(m.toFixed(1),x+1,y+D/2+L/2+7);wx.fillStyle=col;wx.fillText(m.toFixed(1),x,y+D/2+L/2+6);
   }
 }
 function resetP(){
@@ -638,8 +655,9 @@ function resetP(){
 }
 const spCol=s=>s<10.8?"255,255,255":s<19.8?"155,231,255":s<28.8?"255,225,77":"255,61,110";
 function spawn(p){const ll=map.unproject([Math.random()*wc.width,Math.random()*wc.height]);p.ll=[ll.lng,ll.lat];p.a=0}
-function step(){
+function step(t){
   requestAnimationFrame(step);
+  if(running&&ARR.length)paintArrows(t||performance.now());
   if(!running||!grid||!(st.wmode==="prudy"||st.wmode==="oboje"))return;
   wx.globalCompositeOperation="destination-in";wx.fillStyle="rgba(0,0,0,0.9)";wx.fillRect(0,0,wc.width,wc.height);
   wx.globalCompositeOperation="source-over";wx.lineWidth=1.5;
