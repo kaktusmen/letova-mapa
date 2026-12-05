@@ -112,6 +112,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .strip div{height:30px;border-radius:5px;display:grid;place-items:center;font-size:10px;color:#fff;font-weight:700;cursor:pointer}
 .strip div.cur{outline:2px solid #fff;outline-offset:1px}
 .sh{display:grid;grid-template-columns:repeat(14,1fr);gap:2px;font-size:10px;color:var(--mut);text-align:center}
+.lch{display:grid;gap:6px;margin-top:10px}.lch div{display:grid;grid-template-columns:12px 1fr;column-gap:8px;background:var(--nav2);border-radius:10px;padding:8px 10px}.lch i{width:11px;height:11px;border-radius:50%;margin-top:5px;grid-row:span 3}.lch small{color:var(--mut);font-size:12px}.lch span{font-size:13px}
 .srcb{display:flex;gap:6px;margin-top:12px}.srcb button{flex:1;font-size:14px}
 .acts{display:flex;gap:6px 12px;flex-wrap:wrap;margin-top:12px;font-size:14px}
 .acts a{color:#7fa6ff}
@@ -187,6 +188,24 @@ const hh=d=>String(d.getHours()).padStart(2,"0")+":00";
 const toUV=(s,d)=>[-s*Math.sin(d*Math.PI/180),-s*Math.cos(d*Math.PI/180)];
 const COL=["#ef4444","#f59e0b","#22c55e"];
 
+const LAUNCH={
+ slopovo:[{n:"Južný štart",f:130,t:220,la:48.5951,lo:19.8437,al:840},{n:"Východný štart",f:30,t:130,la:48.59709,lo:19.84123,al:840}]
+};
+const DNAME={S:"Severný",SV:"Severovýchodný",V:"Východný",JV:"Juhovýchodný",J:"Južný",JZ:"Juhozápadný",Z:"Západný",SZ:"Severozápadný"};
+function launches(s){
+  if(LAUNCH[s.id])return LAUNCH[s.id];
+  const used={};
+  return s.r.map(([f,t])=>{const span=((t-f+360)%360)||360,c=comp(f+span/2);let n=span>=359?"Štart (všetky smery)":DNAME[c]+" štart";
+    used[n]=(used[n]||0)+1;if(used[n]>1)n+=" "+used[n];return{n,f,t,la:s.la,lo:s.lo,al:s.al}});
+}
+function launchLv(x,L){
+  if(!x)return{lv:-1,txt:""};
+  const dd=rdist(x.wd,[[L.f,L.t]]);
+  let dl=2,txt="vietor sedí";
+  if(x.ws<6){txt=x.ws<3?"bezvetrie – štart dopredu, opatrne":"slabý vietor – dá sa"}
+  else if(dd>40){dl=0;txt="zlý smer vetra"}else if(dd>15){dl=1;txt="vietor zboku"}
+  return{lv:Math.min(dl,x.nd),txt};
+}
 let fav=new Set(ls("pg_fav")||["slopovo","magin-hrad"]);
 let custom=ls("pg_custom")||[];
 const sites=DB.map(x=>({id:x[0],n:x[1],la:x[2],lo:x[3],al:x[4]||0,r:x[5],ty:x[6],mx:x[7]?x[7]*3.6:0})).concat(custom);
@@ -249,12 +268,13 @@ function calc(h,i,s,ge){
   const mx=s.mx||28;
   if(ws>mx||gust>mx+17)bad("príliš silný vietor");else if(ws>mx*0.75)meh("dosť silný vietor");
   if(gust-w10>20)meh("nárazy vetra");
-  const dd=rdist(wd,s.r);
-  if(ws>=6){if(dd>40)bad("vietor fúka z nesprávnej strany");else if(dd>15)meh("vietor trochu zboku");}
   if(cape>2000||(li!=null&&li<-4))bad("hrozia búrky");else if(cape>1000)meh("oblaky môžu prerásť do búrky");
   if(lc>85&&base<al+150)meh("kopec môže byť v oblaku");
   if(w85!=null&&w85>35)meh("hore silný vietor");
-  return {ws,wd,gust,w85,d85,w70:g("wind_speed_700hPa"),d70:g("wind_direction_700hPa"),base,top,climb,cc,lc,pp,pr,cape,lv,why,T,al};
+  const nd=lv;
+  const dd=rdist(wd,s.r);
+  if(ws>=6){if(dd>40)bad("vietor fúka z nesprávnej strany");else if(dd>15)meh("vietor trochu zboku");}
+  return {nd,ws,wd,gust,w85,d85,w70:g("wind_speed_700hPa"),d70:g("wind_direction_700hPa"),base,top,climb,cc,lc,pp,pr,cape,lv,why,T,al};
 }
 function climbAt(T,Td,blh,sw){
   const base=Math.max(0,125*(T-Td)),top=Math.min(blh,base||blh);
@@ -355,16 +375,17 @@ function drawFans(){
   if(!map.getSource("fans"))return;const i=ti(),F=[];
   stMarks.forEach(m=>m.remove());stMarks=[];
   sites.filter(visible).forEach(s=>{
-    const x=s.f&&s.f[i];
-    s.r.forEach(([f,t])=>{
-      const okDir=x&&(x.ws<6||rdist(x.wd,[[f,t]])<=15);
-      F.push({type:"Feature",properties:{c:okDir?(x.lv===0?"#ef4444":"#22c55e"):"#9aa6b5"},geometry:{type:"Polygon",coordinates:[fan(s,f,t,0.55)]}});
+    const x=s.f&&s.f[i],LS=launches(s),multi=LS.some(L=>L.la!==s.la||L.lo!==s.lo);
+    LS.forEach(L=>{
+      const q=launchLv(x,L),P={la:L.la,lo:L.lo};
+      F.push({type:"Feature",properties:{c:q.lv<0?"#9aa6b5":q.lv===2?"#22c55e":q.lv===1?"#f59e0b":"#9aa6b5"},geometry:{type:"Polygon",coordinates:[fan(P,L.f,L.t,multi?0.35:0.55)]}});
+      if(s.id===selId&&map.getZoom()>=10){
+        const span=((L.t-L.f+360)%360)||360,mid=(L.f+span/2)*Math.PI/180,R=multi?0.42:0.7;
+        const el=document.createElement("div");el.className="st";el.style.color=q.lv===2?"#7CF29A":q.lv===1?"#ffd84d":"#ff8a8a";
+        el.innerHTML=`${esc(L.n)} <span style="color:#fff;font-weight:600">${L.f}–${L.t}° · ▲ ${Math.round(L.al||s.al||s.ge||0)} m</span>`;
+        stMarks.push(new maplibregl.Marker({element:el}).setLngLat([P.lo+R/(111.3*Math.cos(P.la*Math.PI/180))*Math.sin(mid),P.la+R/111.3*Math.cos(mid)]).addTo(map));
+      }
     });
-    if(s.id===selId&&map.getZoom()>=10){
-      s.r.forEach(([f,t])=>{const span=((t-f+360)%360)||360,mid=(f+span/2)*Math.PI/180,R=0.75;
-        const el=document.createElement("div");el.className="st";el.textContent=`Štart ${comp(f)}–${comp(t)} · ${f}–${t}° · ▲ ${Math.round(s.al||s.ge||0)} m`;
-        stMarks.push(new maplibregl.Marker({element:el}).setLngLat([s.lo+R/(111.3*Math.cos(s.la*Math.PI/180))*Math.sin(mid),s.la+R/111.3*Math.cos(mid)]).addTo(map))});
-    }
   });
   map.getSource("fans").setData({type:"FeatureCollection",features:F});
 }
@@ -431,10 +452,11 @@ function openCard(id,fly){
   <div class="verd l${sen.lv}">${esc(sen.txt)}</div>
   <div class="rose">${rose(s,x)}<div>
     <p><b>${hh(times[i])}</b> – ${x.lv===2?"✅ vhodné":x.lv===1?"⚠️ hraničné":"⛔ nevhodné"}</p>
-    <p>Zelený výsek = smer štartu: ${esc(rng)}.</p>
+    <p>Zelené výseky = smery štartu.</p>
     <p>Šípka = odkiaľ fúka: <b>${comp(x.wd)}</b>, ${windW(x.ws)} <b>${ms(x.ws)} m/s</b>.${s.mx?` Limit ${ms(s.mx)} m/s.`:""}</p>
     ${x.why.length?`<p style="color:#fbbf24">${esc(x.why.join(", "))}</p>`:""}
   </div></div>
+  <div class="lch">${launches(s).map(L=>{const q=launchLv(x,L);return`<div><i style="background:${q.lv<0?"#7a8794":COL[q.lv]}"></i><b>${esc(L.n)}</b><small>${comp(L.f)}–${comp(L.t)} · ${L.f}–${L.t}°${L.al?" · ▲ "+L.al+" m":""}</small><span>${q.lv===2?"✅":q.lv===1?"⚠️":"⛔"} ${esc(q.txt)}</span></div>`}).join("")}</div>
   <div class="ic">
     <div><b>${skyIc(x)}</b>obloha</div>
     <div><b>${ms(x.ws)}</b>vietor m/s<br>nárazy ${ms(x.gust)}</div>
