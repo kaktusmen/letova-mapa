@@ -148,6 +148,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
   <div id="tLbl">–</div>
   <div class="bctl">
     <button id="bNow">TERAZ</button>
+    <select id="wmode" aria-label="Zobrazenie vetra"><option value="sipky">Šípky vetra</option><option value="prudy">Prúdy vetra</option><option value="nic">Bez vetra</option></select>
     <select id="lev" aria-label="Výška vetra"><option value="10">Vietor pri zemi</option><option value="850">Vietor ~1500 m</option><option value="700">Vietor ~3000 m</option></select>
     <div class="seg" id="gLay"><button data-l="termika">Termika</button><button data-l="oblaky">Oblaky</button><button data-l="dazd">Dážď</button><button data-l="ziadna">Nič</button></div>
   </div>
@@ -243,7 +244,7 @@ myLz=ls("pg_lz")||[];
 let fav=new Set(ls("pg_fav")||["slopovo","magin-hrad"]);
 let custom=ls("pg_custom")||[];
 const sites=DB.map(x=>({id:x[0],n:x[1],la:x[2],lo:x[3],al:x[4]||0,r:x[5],ty:x[6],mx:x[7]?x[7]*3.6:0})).concat(custom);
-let st=Object.assign({lay:"termika",lev:"10",fil:"all",base:"sat",d3:true},ls("pg_ui3")||{});
+let st=Object.assign({lay:"termika",lev:"10",fil:"all",base:"sat",d3:true,wmode:"sipky"},ls("pg_ui3")||{});
 const saveUI=()=>ls("pg_ui3",st);
 let times=[],idx=[],cur=0,grid=null,selId=null,markers=[];
 
@@ -292,7 +293,7 @@ function calc(h,i,s,ge){
   const g=k=>h[k]?h[k][i]:null;
   const al=s.al||ge;
   const w10=g("wind_speed_10m")||0,d10=g("wind_direction_10m")||0,w85=g("wind_speed_850hPa"),d85=g("wind_direction_850hPa");
-  let f=Math.min(1,Math.max(0,(al-500)/1000));if(w85==null)f=0;
+  let f=Math.min(1,Math.max(0,(al-ge)/800));if(w85==null)f=0;
   const [u1,v1]=toUV(w10,d10),[u2,v2]=toUV(w85||0,d85||0);
   const u=u1*(1-f)+u2*f,v=v1*(1-f)+v2*f;
   const ws=Math.hypot(u,v),wd=(Math.atan2(-u,-v)*180/Math.PI+360)%360;
@@ -313,10 +314,11 @@ function calc(h,i,s,ge){
   if(cape>2000||(li!=null&&li<-4))bad("hrozia búrky");else if(cape>1000)meh("oblaky môžu prerásť do búrky");
   if(lc>85&&base<al+150)meh("kopec môže byť v oblaku");
   if(w85!=null&&w85>35)meh("hore silný vietor");
+  let up="";if(w85!=null&&w85>=18)up=`Vo výške ~1500 m fúka ${(w85/3.6).toFixed(1)} m/s od ${comp(d85)} – po odpútaní od svahu ťa bude unášať.`;
   const nd=lv;
   const dd=rdist(wd,s.r);
   if(ws>=6){if(dd>40)bad("vietor fúka z nesprávnej strany");else if(dd>15)meh("vietor trochu zboku");}
-  return {nd,ws,wd,gust,w85,d85,w70:g("wind_speed_700hPa"),d70:g("wind_direction_700hPa"),base,top,climb,cc,lc,pp,pr,cape,lv,why,T,al};
+  return {up,nd,ws,wd,gust,w85,d85,w70:g("wind_speed_700hPa"),d70:g("wind_direction_700hPa"),base,top,climb,cc,lc,pp,pr,cape,lv,why,T,al};
 }
 function climbAt(T,Td,blh,sw){
   const base=Math.max(0,125*(T-Td)),top=Math.min(blh,base||blh);
@@ -367,7 +369,7 @@ function setupTime(){
 function nowK(){const now=new Date();let k=idx.findIndex(i=>times[i]>=new Date(now.getTime()-3600e3));return k<0?0:k}
 const ti=()=>idx[cur]??0;
 function timeLbl(){const t=times[ti()];if(!t)return;$("tLbl").textContent=dns[t.getDay()].toLowerCase()+" "+t.getDate()+". "+(t.getMonth()+1)+". "+hh(t)}
-function setCur(k){cur=Math.max(0,Math.min(idx.length-1,k));$("slider").value=cur;timeLbl();refresh();drawHeat()}
+function setCur(k){cur=Math.max(0,Math.min(idx.length-1,k));$("slider").value=cur;timeLbl();refresh();drawHeat();drawArrows()}
 $("slider").addEventListener("input",e=>setCur(+e.target.value));
 $("ticks").addEventListener("click",e=>{const s=e.target.closest("[data-k]");if(s)setCur(+s.dataset.k+6)});
 $("bNow").onclick=()=>setCur(nowK());
@@ -505,8 +507,9 @@ function openCard(id,fly){
   <div class="rose">${rose(s,x)}<div>
     <p><b>${hh(times[i])}</b> – ${x.lv===2?"✅ vhodné":x.lv===1?"⚠️ hraničné":"⛔ nevhodné"}</p>
     <p>Zelené výseky = smery štartu.</p>
-    <p>Šípka = odkiaľ fúka: <b>${comp(x.wd)}</b>, ${windW(x.ws)} <b>${ms(x.ws)} m/s</b>.${s.mx?` Limit ${ms(s.mx)} m/s.`:""}</p>
+    <p>Šípka = odkiaľ fúka: <b>${x.ws<3.6?"bezvetrie, ":""}${comp(x.wd)}</b>, ${windW(x.ws)} <b>${ms(x.ws)} m/s</b>.${s.mx?` Limit ${ms(s.mx)} m/s.`:""}</p>
     ${x.why.length?`<p style="color:#fbbf24">${esc(x.why.join(", "))}</p>`:""}
+    ${x.up?`<p style="color:#93c5fd">↗ ${esc(x.up)}</p>`:""}
   </div></div>
   <div class="lch">${launches(s).map(L=>{const q=launchLv(x,L);return`<div><i style="background:${q.lv<0?"#7a8794":COL[q.lv]}"></i><b>${esc(L.n)}</b><small>${comp(L.f)}–${comp(L.t)} · ${L.f}–${L.t}°${L.al?" · ▲ "+L.al+" m":""}</small><span>${q.lv===2?"✅":q.lv===1?"⚠️":"⛔"} ${esc(q.txt)}</span></div>`}).join("")}</div>
   <div class="ic">
@@ -600,21 +603,42 @@ function drawHeat(){
 }
 function legend(){
   const L2={termika:["termika","linear-gradient(90deg,rgba(255,235,120,.6),#ffaa32,#f05028,#aa1e8c)","slabá → silná"],oblaky:["oblačnosť","linear-gradient(90deg,transparent,#dce1e8)","jasno → zamračené"],dazd:["zrážky","linear-gradient(90deg,rgba(60,140,255,.4),#1e5aff,#7828dc)","slabé → silné"]}[st.lay];
-  $("leg").innerHTML=`<span>● <b style="color:var(--ok)">dá sa lietať</b> <b style="color:var(--meh)">hraničné</b> <b style="color:var(--bad)">nelietať</b></span>`+(L2?`<span>${L2[0]}: <i class="grad" style="background:${L2[1]}"></i> ${L2[2]}</span>`:"")+(st.kk7?`<span>KK7: farebné škvrny = miesta, kde piloti reálne točili termiku (z tisícov letov)</span>`:"")+`<span>prúdy vetra: <i class="grad" style="background:linear-gradient(90deg,#ffffff,#9be7ff,#ffe14d,#ff3d6e)"></i> 0 → 10+ m/s</span>`;
+  $("leg").innerHTML=`<span>● <b style="color:var(--ok)">dá sa lietať</b> <b style="color:var(--meh)">hraničné</b> <b style="color:var(--bad)">nelietať</b></span>`+(L2?`<span>${L2[0]}: <i class="grad" style="background:${L2[1]}"></i> ${L2[2]}</span>`:"")+(st.kk7?`<span>KK7: farebné škvrny = miesta, kde piloti reálne točili termiku (z tisícov letov)</span>`:"")+(st.wmode==="nic"?"":`<span>${st.wmode==="sipky"?"šípky ukazujú, KAM vietor fúka":"prúdy letia tam, KAM vietor fúka"}: <b style="color:#fff">do 3</b> <b style="color:#9be7ff">do 5,5</b> <b style="color:#ffe14d">do 8</b> <b style="color:#ff5d7a">nad 8 m/s</b></span>`);
 }
 
 /* ---------- animácia vetra ---------- */
 const wc=$("wind"),wx=wc.getContext("2d");let parts=[],running=true;
+function drawArrows(){
+  wx.clearRect(0,0,wc.width,wc.height);
+  if(!grid||st.wmode!=="sipky")return;
+  const kind="w"+st.lev,G=Math.max(70,Math.min(110,wc.width/12));
+  wx.lineCap="round";wx.lineJoin="round";wx.font="600 11px Figtree,system-ui,sans-serif";wx.textAlign="center";
+  for(let y=G/2+40;y<wc.height-20;y+=G)for(let x=G/2;x<wc.width;x+=G){
+    const ll=map.unproject([x,y]);const uv=gval(ll.lat,ll.lng,q=>pval(q,kind));if(!uv)continue;
+    const sp=Math.hypot(uv[0],uv[1]),m=sp/3.6;
+    if(m<0.8){wx.strokeStyle="rgba(255,255,255,.75)";wx.lineWidth=2;wx.beginPath();wx.arc(x,y,5,0,7);wx.stroke();
+      wx.fillStyle="rgba(255,255,255,.85)";wx.fillText("bezv.",x,y+18);continue}
+    const e=1e-3,a=map.project([ll.lng,ll.lat]),b=map.project([ll.lng+uv[0]/sp*e/Math.cos(ll.lat*Math.PI/180),ll.lat+uv[1]/sp*e]);
+    let dx=b.x-a.x,dy=b.y-a.y;const dl=Math.hypot(dx,dy)||1;dx/=dl;dy/=dl;
+    const L=Math.min(G*0.42,14+m*4),x0=x-dx*L/2,y0=y-dy*L/2,x1=x+dx*L/2,y1=y+dy*L/2,h=7;
+    const col=m<3?"#ffffff":m<5.5?"#9be7ff":m<8?"#ffe14d":"#ff5d7a";
+    const path=()=>{wx.beginPath();wx.moveTo(x0,y0);wx.lineTo(x1,y1);wx.moveTo(x1-dx*h-dy*h*0.7,y1-dy*h+dx*h*0.7);wx.lineTo(x1,y1);wx.lineTo(x1-dx*h+dy*h*0.7,y1-dy*h-dx*h*0.7)};
+    wx.strokeStyle="rgba(0,0,0,.55)";wx.lineWidth=5;path();wx.stroke();
+    wx.strokeStyle=col;wx.lineWidth=2.4;path();wx.stroke();
+    wx.fillStyle="rgba(0,0,0,.55)";wx.fillText(m.toFixed(1),x+1,y+L/2+13);wx.fillStyle=col;wx.fillText(m.toFixed(1),x,y+L/2+12);
+  }
+}
 function resetP(){
   wc.width=wc.clientWidth;wc.height=wc.clientHeight;wx.clearRect(0,0,wc.width,wc.height);
   const n=Math.min(1800,Math.round(wc.width*wc.height/1000));
   parts=Array.from({length:n},()=>({ll:null,a:Math.random()*80|0}));
+  drawArrows();
 }
-const spCol=s=>s<10?"255,255,255":s<20?"155,231,255":s<30?"255,225,77":"255,61,110";
+const spCol=s=>s<10.8?"255,255,255":s<19.8?"155,231,255":s<28.8?"255,225,77":"255,61,110";
 function spawn(p){const ll=map.unproject([Math.random()*wc.width,Math.random()*wc.height]);p.ll=[ll.lng,ll.lat];p.a=0}
 function step(){
   requestAnimationFrame(step);
-  if(!running||!grid)return;
+  if(!running||!grid||st.wmode!=="prudy")return;
   wx.globalCompositeOperation="destination-in";wx.fillStyle="rgba(0,0,0,0.9)";wx.fillRect(0,0,wc.width,wc.height);
   wx.globalCompositeOperation="source-over";wx.lineWidth=1.5;
   const kind="w"+st.lev,z=map.getZoom(),k=5.5e-4*Math.pow(2,8-z);
@@ -624,7 +648,7 @@ function step(){
     const n=[p.ll[0]+uv[0]*k/Math.cos(p.ll[1]*Math.PI/180),p.ll[1]+uv[1]*k];
     const a=map.project(p.ll),b=map.project(n);
     if(b.x<0||b.y<0||b.x>wc.width||b.y>wc.height){spawn(p);continue}
-    wx.strokeStyle=`rgba(${spCol(Math.hypot(uv[0],uv[1]))},0.8)`;wx.beginPath();wx.moveTo(a.x,a.y);wx.lineTo(b.x,b.y);wx.stroke();
+    const spd=Math.hypot(uv[0],uv[1]);wx.strokeStyle=`rgba(${spCol(spd)},${Math.min(0.85,0.12+spd/25).toFixed(2)})`;wx.beginPath();wx.moveTo(a.x,a.y);wx.lineTo(b.x,b.y);wx.stroke();
     p.ll=n;
   }
 }
@@ -634,10 +658,11 @@ map.on("moveend",()=>{running=true;resetP();drawHeat()});
 const ro=new ResizeObserver(()=>{map.resize();resetP();drawHeat()});ro.observe(document.body);
 
 /* ---------- ovládanie ---------- */
-const syncBtns=()=>{$("gLay").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.l===st.lay));$("lev").value=st.lev;$("fil").value=st.fil};
+const syncBtns=()=>{$("gLay").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.l===st.lay));$("lev").value=st.lev;$("wmode").value=st.wmode;$("fil").value=st.fil};
 syncBtns();
 $("gLay").onclick=e=>{const b=e.target.closest("[data-l]");if(!b)return;st.lay=b.dataset.l;saveUI();syncBtns();drawHeat()};
 $("lev").onchange=e=>{st.lev=e.target.value;saveUI();resetP()};
+$("wmode").onchange=e=>{st.wmode=e.target.value;saveUI();resetP();legend()};
 $("t3d").onclick=()=>set3d(!st.d3);
 $("tKk7").onclick=()=>{setKk7(!st.kk7);if(st.kk7&&st.lay==="termika"){st.lay="ziadna";saveUI();syncBtns();drawHeat()}};
 $("tHome").onclick=()=>{closeCard();map.flyTo({center:[19.6,48.75],zoom:7.3,pitch:st.d3?45:0,bearing:0})};
