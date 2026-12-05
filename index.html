@@ -62,7 +62,6 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
   <button id="tBase" title="Druh mapy"><svg viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></button>
   <button id="tKk7" title="Mapa termík z reálnych letov (KK7)" style="font-size:12px">KK7</button>
   <button id="tAdd" title="Pridať vlastné miesto"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><path d="M12 7v6M9 10h6"/></svg></button>
-  <button id="tHide" title="Skryť / ukázať panely (len mapa)"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
   <button id="tHome" title="Celé Slovensko"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10h-6v-6H9v6H3z"/></svg></button>
 </div>
 
@@ -97,8 +96,6 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 @media(max-width:700px){#panel{top:auto;left:0;right:0;bottom:0;width:auto;height:44%;border-radius:16px 16px 0 0}#panel.mini{height:52px}}
 </style>
 <div id="panel">
-  <button id="pGrip" aria-label="Zväčšiť / zmenšiť panel"><i></i></button>
-  <div id="pSum"><span id="pSumT">Štartovačky</span><b>▴</b></div>
   <div class="ph"><b>Štartovačky</b>
     <select id="fil" aria-label="Filter"><option value="all">Všetky</option><option value="fav">⭐ Obľúbené</option><option value="k">Školské</option><option value="t">Termické</option><option value="s">Svahové</option></select>
     <button id="pMin" style="min-height:36px;padding:0 10px" aria-label="Zbaliť">▾</button>
@@ -123,7 +120,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .strip div{height:30px;border-radius:5px;display:grid;place-items:center;font-size:10px;color:#fff;font-weight:700;cursor:pointer}
 .strip div.cur{outline:2px solid #fff;outline-offset:1px}
 .sh{display:grid;grid-template-columns:repeat(14,1fr);gap:2px;font-size:10px;color:var(--mut);text-align:center}
-.lch{display:grid;gap:6px;margin-top:10px}.lch div{display:grid;grid-template-columns:12px 1fr;column-gap:8px;background:var(--nav2);border-radius:10px;padding:8px 10px}.lch i{width:11px;height:11px;border-radius:50%;margin-top:5px;grid-row:span 3}.lch small{color:var(--mut);font-size:12px}.lch span{font-size:13px}
+.lch{display:grid;gap:6px;margin-top:10px}.lch a{font-size:12px}.lch div{display:grid;grid-template-columns:12px 1fr;column-gap:8px;background:var(--nav2);border-radius:10px;padding:8px 10px}.lch i{width:11px;height:11px;border-radius:50%;margin-top:5px;grid-row:span 3}.lch small{color:var(--mut);font-size:12px}.lch span{font-size:13px}
 .srcb{display:flex;gap:6px;margin-top:12px}.srcb button{flex:1;font-size:14px}
 .acts{display:flex;gap:6px 12px;flex-wrap:wrap;margin-top:12px;font-size:14px}
 .acts a{color:#7fa6ff}
@@ -149,7 +146,6 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 <div class="bar">
   <button id="play" aria-label="Prehrať" style="min-height:34px;width:40px;padding:0">▶</button>
   <div id="tLbl">–</div>
-  <button id="bMore" aria-label="Viac nastavení">⚙ ▾</button>
   <div class="bctl">
     <button id="bNow">TERAZ</button>
     <select id="lev" aria-label="Výška vetra"><option value="10">Vietor pri zemi</option><option value="850">Vietor ~1500 m</option><option value="700">Vietor ~3000 m</option></select>
@@ -160,36 +156,6 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 </div>
 
 <style>
-/* --- mobil: menšie popisy a zbaľovanie --- */
-#pGrip,#pSum,#bMore{display:none}
-body.clean .bar,body.clean #panel{display:none!important}
-#tHide.on{background:var(--sky)}
-@media(max-width:700px){
-  html,body{font-size:14px}
-  .head{height:46px;gap:10px;padding:0 10px}.head img{width:28px;height:28px}.head b{font-size:17px}
-  .tools{top:54px;left:8px;gap:6px}.tools button{width:38px;height:38px;border-radius:10px}.tools svg{width:19px;height:19px}
-  #panel{height:40%}
-  #pGrip{display:block;flex:none;min-height:0;height:18px;border:0;border-radius:0;background:none;padding:0;width:100%}
-  #pGrip i{display:block;width:44px;height:5px;border-radius:3px;background:#4a5d78;margin:6px auto 0}
-  #panel.mini{height:auto}
-  #panel.mini .ph,#panel.mini #list,#panel.mini #det{display:none!important}
-  #panel.mini #pSum{display:flex;align-items:center;gap:8px;padding:2px 14px 12px;font-weight:700;cursor:pointer}
-  #pSum span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #pSum i{width:11px;height:11px;border-radius:50%;flex:none}
-  #det{padding:4px 12px 12px}
-  .ch h2{font-size:18px}
-  .verd{font-size:14px;padding:8px 10px;margin:8px 0}
-  .rose{grid-template-columns:96px 1fr;gap:8px}.rose svg{width:96px;height:96px}.rose p{font-size:13px;margin:0 0 2px}
-  .ic b{font-size:16px}.lch span{font-size:12px}.lch div{padding:6px 8px}
-  .bar{bottom:calc(40% + 6px);grid-template-columns:auto 1fr auto;gap:4px 8px;padding:6px 8px;border-radius:12px}
-  #panel.mini~.bar{bottom:58px}
-  #tLbl{font-size:15px}
-  #bMore{display:block;min-height:32px;font-size:13px;padding:0 10px}
-  .bar.cmp .bctl{display:none}
-  .bar.cmp #ticks{display:none}.bar.cmp .tl{padding-bottom:0}
-  #slider{min-height:24px}
-  .bctl select,.bctl button,#play{min-height:32px!important;font-size:13px}
-}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:12px}
 .modal[hidden]{display:none}
 .box{background:var(--nav);border:1px solid var(--line);border-radius:16px;padding:18px;width:min(420px,100%)}
@@ -207,6 +173,12 @@ body.clean .bar,body.clean #panel{display:none!important}
   <label>Nadm. výška štartu (m)<input id="fAl" inputmode="numeric" placeholder="prázdne = podľa terénu"></label>
   <label>Odkiaľ môže fúkať vietor pri štarte</label><div class="dirs" id="fD"></div>
   <div class="fb"><button type="button" id="fC">Zrušiť</button><button class="on">Uložiť</button></div>
+</form></div></div>
+<div id="lzdlg" class="modal" hidden><div class="box"><form id="lzfrm">
+  <h2 style="margin:0">Vlastná pristávačka</h2><div class="note" id="lzPos"></div>
+  <label>Názov<input id="lzN" placeholder="napr. Lúka pri potoku"></label>
+  <label>Poznámka<input id="lzNote" placeholder="napr. pozor na drôty, kravy…"></label>
+  <div class="fb"><button type="button" id="lzC">Zrušiť</button><button class="on">Uložiť</button></div>
 </form></div></div>
 <div id="bdlg" class="modal" hidden><div class="box"><h2 style="margin:0">Druh mapy</h2>
   <div class="bases"><button data-b="sat">Satelit</button><button data-b="topo">Turistická</button><button data-b="dark">Tmavý reliéf</button></div>
@@ -233,6 +205,25 @@ const COL=["#ef4444","#f59e0b","#22c55e"];
 const LAUNCH={
  slopovo:[{n:"Južný štart",f:130,t:220,la:48.5951,lo:19.8437,al:840},{n:"Východný štart",f:30,t:130,la:48.59709,lo:19.84123,al:840}]
 };
+LAUNCH["magin-hrad"]=[{n:"Rozhľadňa",f:240,t:300,la:48.448,lo:19.9839,al:423},{n:"Cvičný kopec Chata",f:180,t:290,la:48.44657,lo:19.97875},{n:"Lúka pre školákov",f:160,t:290,la:48.45924,lo:19.97169}];
+/* pristávačky, prekážky a parkoviská (podľa Živel Vzduch – startovacky.antik.sk) */
+const LAND={
+ slopovo:{l:[{n:"Dielik",la:48.57868,lo:19.84781,poly:[[48.580975,19.849109],[48.578748,19.846919],[48.576435,19.845331],[48.576123,19.847134],[48.579003,19.848336],[48.580819,19.850032]],note:"Veľká lúka. Pozor na stromy a elektrické drôty pred lúkou, na lúke bývajú kravy – zatvárajte za sebou elektrický ohradník."},
+   {n:"Klenovec",la:48.60275,lo:19.8703,poly:[[48.602337,19.866487],[48.600508,19.867561],[48.603074,19.874387],[48.604249,19.873604],[48.603597,19.86944]],note:"Pozor na vedenie 22 kV na východnom okraji."}],
+  o:[{n:"Vedenie 22 kV",poly:[[48.576142,19.84445],[48.574818,19.848291],[48.574637,19.848151],[48.575974,19.844325]]},{n:"Vedenie 22 kV",poly:[[48.604489,19.873625],[48.602646,19.876394],[48.602781,19.876662],[48.60456,19.873872]]}],
+  p:[{n:"P1 Chorepa",la:48.59453,lo:19.86046,note:"Asi 10 áut, ďalej sa parkuje popri ceste na Sinec. Udržujte poriadok."},{n:"P2",la:48.57784,lo:19.85208}]},
+ "magin-hrad":{l:[{n:"Lúka pod Maginhradom",la:48.44741,lo:19.97424,poly:[[48.447847,19.973197],[48.448132,19.974677],[48.44695,19.975235],[48.446701,19.973872]],note:"Súkromný pozemok – s majiteľom je dobrý vzťah. Väčšia skupina má dať vedieť správcovi štartoviska (kontakt na Živel Vzduch)."}],
+  o:[],p:[{n:"P1 Lúka",la:48.44778,lo:19.97261,note:"Neoficiálne na lúke. Vrbovce, hneď na začiatku dediny (smer Hnúšťa/Tisovec)."}]},
+ "sinec-petosovo":{l:[{n:"Pristávačka",la:48.59453,lo:19.88167,poly:[[48.595351,19.882636],[48.594378,19.882818],[48.593392,19.880834],[48.59501,19.880372]]}],o:[],p:[{n:"P1",la:48.5958,lo:19.87701},{n:"P2",la:48.59456,lo:19.86019}]}
+};
+let myLz=[];
+function lands(s){const d=LAND[s.id]||{l:[],o:[],p:[]};return{l:d.l.concat(myLz.filter(z=>z.site===s.id)),o:d.o,p:d.p}}
+const circ=(la,lo,R)=>Array.from({length:25},(_,k)=>{const a=k/24*2*Math.PI;return[la+R/111.3*Math.cos(a),lo+R/(111.3*Math.cos(la*Math.PI/180))*Math.sin(a)]});
+const kmd=(a,b)=>{const x=(b.lo-a.lo)*Math.PI/180*Math.cos((a.la+b.la)*Math.PI/360),y=(b.la-a.la)*Math.PI/180;return 6371*Math.hypot(x,y)};
+const elevC={};
+async function elev(pts){const need=pts.filter(p=>elevC[p.la+","+p.lo]===undefined);
+  if(need.length){try{const j=await fetch("https://api.open-meteo.com/v1/elevation?latitude="+need.map(p=>p.la).join(",")+"&longitude="+need.map(p=>p.lo).join(",")).then(r=>r.json());need.forEach((p,k)=>elevC[p.la+","+p.lo]=j.elevation[k])}catch(e){}}
+  return pts.map(p=>elevC[p.la+","+p.lo]);}
 const DNAME={S:"Severný",SV:"Severovýchodný",V:"Východný",JV:"Juhovýchodný",J:"Južný",JZ:"Juhozápadný",Z:"Západný",SZ:"Severozápadný"};
 function launches(s){
   if(LAUNCH[s.id])return LAUNCH[s.id];
@@ -248,6 +239,7 @@ function launchLv(x,L){
   else if(dd>40){dl=0;txt="zlý smer vetra"}else if(dd>15){dl=1;txt="vietor zboku"}
   return{lv:Math.min(dl,x.nd),txt};
 }
+myLz=ls("pg_lz")||[];
 let fav=new Set(ls("pg_fav")||["slopovo","magin-hrad"]);
 let custom=ls("pg_custom")||[];
 const sites=DB.map(x=>({id:x[0],n:x[1],la:x[2],lo:x[3],al:x[4]||0,r:x[5],ty:x[6],mx:x[7]?x[7]*3.6:0})).concat(custom);
@@ -287,6 +279,11 @@ map.on("load",()=>{
   map.addSource("fans",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
   map.addLayer({id:"fanF",type:"fill",source:"fans",minzoom:10,paint:{"fill-color":["get","c"],"fill-opacity":0.35}});
   map.addLayer({id:"fanL",type:"line",source:"fans",minzoom:10,paint:{"line-color":["get","c"],"line-width":2}});
+  map.addSource("lz",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
+  map.addLayer({id:"lzF",type:"fill",source:"lz",minzoom:10.5,filter:["==",["get","k"],"l"],paint:{"fill-color":"#4ade80","fill-opacity":0.35}});
+  map.addLayer({id:"lzL",type:"line",source:"lz",minzoom:10.5,filter:["==",["get","k"],"l"],paint:{"line-color":"#bbf7d0","line-width":2}});
+  map.addLayer({id:"obF",type:"fill",source:"lz",minzoom:10.5,filter:["==",["get","k"],"o"],paint:{"fill-color":"#ef4444","fill-opacity":0.55}});
+  map.addLayer({id:"obL",type:"line",source:"lz",minzoom:10.5,filter:["==",["get","k"],"o"],paint:{"line-color":"#fecaca","line-width":2,"line-dasharray":[2,1]}});
   drawFans();
 });
 
@@ -386,8 +383,7 @@ function visible(s){
 }
 const pinSvg=(c,wd)=>`<svg class="pin" viewBox="0 0 34 42"><path d="M17 41C17 41 3 26 3 16a14 14 0 0 1 28 0c0 10-14 25-14 25z" fill="${c}" stroke="#fff" stroke-width="2"/>
   <path d="M9 15c2-5 14-5 16 0" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M9 15l8 9 8-9M17 24v-9" fill="none" stroke="#fff" stroke-width="1.6"/></svg>`;
-const arr=(d,m)=>`<span${m?` class="wa" data-d="${d}"`:""} style="display:inline-block;transform:rotate(${(d+180-(m?map.getBearing():0)+720)%360}deg)">↑</span>`;
-map.on("rotate",()=>{const b=map.getBearing();document.querySelectorAll(".wa").forEach(e=>e.style.transform=`rotate(${(+e.dataset.d+180-b+720)%360}deg)`)});
+const arr=d=>`<span style="display:inline-block;transform:rotate(${(d+180)%360}deg)">↑</span>`;
 function buildMarkers(){
   markers.forEach(m=>m.m.remove());markers=[];
   sites.forEach(s=>{
@@ -404,7 +400,7 @@ function refresh(){
     if(vis&&!o.on){o.m.addTo(map);o.on=true}else if(!vis&&o.on){o.m.remove();o.on=false}
     if(!vis)return;
     const c=x?COL[x.lv]:"#7a8794";
-    o.el.innerHTML=pinSvg(c)+`<div class="tag"><b>${esc(s.n)}${fav.has(s.id)?" ★":""}</b>${x?`<span style="color:${c}">${arr(x.wd,1)} ${comp(x.wd)} ${ms(x.ws)} m/s</span><em>${x.climb>=0.3?"▲"+x.climb.toFixed(1):""}</em>`:""}</div>`;
+    o.el.innerHTML=pinSvg(c)+`<div class="tag"><b>${esc(s.n)}${fav.has(s.id)?" ★":""}</b>${x?`<span style="color:${c}">${arr(x.wd)} ${ms(x.ws)} m/s</span><em>${x.climb>=0.3?"▲"+x.climb.toFixed(1):""}</em>`:""}</div>`;
     o.el.classList.toggle("sel",s.id===selId);
   });
   $("cnt").innerHTML=`<i></i>${sites.filter(s=>s.f&&s.f[i]&&s.f[i].lv===2).length}/${sites.length} vhodných`;
@@ -434,6 +430,16 @@ function drawFans(){
     });
   });
   map.getSource("fans").setData({type:"FeatureCollection",features:F});
+  const Z=[];
+  sites.filter(visible).forEach(s=>{const d=lands(s);
+    d.l.forEach(z=>Z.push({type:"Feature",properties:{k:"l"},geometry:{type:"Polygon",coordinates:[(z.poly||circ(z.la,z.lo,0.07)).map(([a,b])=>[b,a])]}}));
+    d.o.forEach(z=>Z.push({type:"Feature",properties:{k:"o"},geometry:{type:"Polygon",coordinates:[z.poly.map(([a,b])=>[b,a])]}}));
+    if(s.id===selId&&map.getZoom()>=10.5){
+      d.l.forEach(z=>{const el=document.createElement("div");el.className="st";el.style.color="#86efac";el.innerHTML=`🪂 ${esc(z.n)}${z.alt!=null?` <span style="color:#fff">▲ ${Math.round(z.alt)} m</span>`:""}`;stMarks.push(new maplibregl.Marker({element:el,offset:[0,-16]}).setLngLat([z.lo,z.la]).addTo(map))});
+      d.o.forEach(z=>{const c=z.poly.reduce((a,p)=>[a[0]+p[0]/z.poly.length,a[1]+p[1]/z.poly.length],[0,0]);const el=document.createElement("div");el.className="st";el.style.color="#fca5a5";el.textContent="⚠ "+z.n;stMarks.push(new maplibregl.Marker({element:el,offset:[0,-14]}).setLngLat([c[1],c[0]]).addTo(map))});
+      d.p.forEach(z=>{const el=document.createElement("div");el.className="st";el.style.cssText+="background:#2f6bff;color:#fff";el.textContent=z.n;stMarks.push(new maplibregl.Marker({element:el}).setLngLat([z.lo,z.la]).addTo(map))});
+    }});
+  map.getSource("lz")&&map.getSource("lz").setData({type:"FeatureCollection",features:Z});
 }
 map.on("zoomend",()=>{if(selId)drawFans()});
 
@@ -451,14 +457,7 @@ $("list").addEventListener("click",e=>{
 });
 function toggleFav(id){fav.has(id)?fav.delete(id):fav.add(id);ls("pg_fav",[...fav]);refresh()}
 $("fil").onchange=e=>{st.fil=e.target.value;saveUI();refresh()};
-const setMini=on=>{$("panel").classList.toggle("mini",on);st.mini=on;saveUI()};
-$("pMin").onclick=()=>setMini(true);
-$("pGrip").onclick=()=>setMini(!$("panel").classList.contains("mini"));
-$("pSum").onclick=()=>setMini(false);
-const setCmp=on=>{document.querySelector(".bar").classList.toggle("cmp",on);$("bMore").textContent=on?"⚙ ▾":"⚙ ▴";st.cmp=on;saveUI()};
-$("bMore").onclick=()=>setCmp(!st.cmp);
-setCmp(st.cmp!==false);if(st.mini)$("panel").classList.add("mini");
-$("tHide").onclick=()=>{const on=document.body.classList.toggle("clean");$("tHide").classList.toggle("on",on)};
+$("pMin").onclick=()=>$("panel").classList.toggle("mini");
 
 /* ---------- karta štartovačky ---------- */
 function rose(s,x){
@@ -491,16 +490,13 @@ function daySentence(s,i){
 function openCard(id,fly){
   const s=sites.find(x=>x.id===id);if(!s)return;
   const changed=selId!==id;selId=id;
-  $("panel").classList.add("showdet");if(fly&&changed)setMini(false);
-  $("pSumT").textContent=s.n;
-  const padB=innerWidth<=700?Math.max(0,innerHeight-document.querySelector(".bar").getBoundingClientRect().top-40):0;
-  if(fly)map.flyTo({padding:{top:0,bottom:padB,left:0,right:0},center:[s.lo,s.la],zoom:12.6,pitch:st.d3?62:0,bearing:st.d3?((s.r[0][0]+((s.r[0][1]-s.r[0][0]+360)%360)/2)+180)%360:0,duration:2200});
+  $("panel").classList.add("showdet");$("panel").classList.remove("mini");
+  if(fly)map.flyTo({center:[s.lo,s.la],zoom:12.6,pitch:st.d3?62:0,bearing:st.d3?((s.r[0][0]+((s.r[0][1]-s.r[0][0]+360)%360)/2)+180)%360:0,duration:2200});
   if(changed){markers.forEach(o=>o.el.classList.toggle("sel",o.s.id===id));drawFans()}
   const i=ti(),x=s.f&&s.f[i],D=$("det");
   if(!x){D.innerHTML=`<div class="ch"><h2>${esc(s.n)}</h2><button class="back" id="cX">✕</button></div><p>Predpoveď sa načítava…</p>`;$("cX").onclick=closeCard;return}
   const keepSrc=$("srcF")&&$("srcF").innerHTML&&!changed?$("srcF").innerHTML:"",keepOn=keepSrc?document.querySelector(".srcb .on")?.dataset.src:"";
   const sen=daySentence(s,i),d=times[i].toDateString();
-  $("pSumT").innerHTML=`<i style="display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:${COL[x.lv]}"></i>${esc(s.n)} · ${hh(times[i])} ${x.lv===2?"vhodné":x.lv===1?"hraničné":"nevhodné"}`;
   const strip=s.f.map((y,k)=>({y,k,t:times[k]})).filter(o=>o.t.toDateString()===d&&o.t.getHours()>=7&&o.t.getHours()<=20);
   const typ=(s.ty||"").split("").map(t=>({s:"svahové",t:"termické",k:"školské"}[t])).filter(Boolean).join(", ");
   const rng=s.r.map(([f,t])=>`${comp(f)}–${comp(t)} (${f}–${t}°)`).join(", ");
@@ -510,7 +506,6 @@ function openCard(id,fly){
     <p><b>${hh(times[i])}</b> – ${x.lv===2?"✅ vhodné":x.lv===1?"⚠️ hraničné":"⛔ nevhodné"}</p>
     <p>Zelené výseky = smery štartu.</p>
     <p>Šípka = odkiaľ fúka: <b>${comp(x.wd)}</b>, ${windW(x.ws)} <b>${ms(x.ws)} m/s</b>.${s.mx?` Limit ${ms(s.mx)} m/s.`:""}</p>
-    <p style="color:var(--mut);font-size:12px">Na mape biele čiarky letia tam, <b>kam</b> vietor fúka (ako na Windy) – pri SV vetre teda smerom na JZ.</p>
     ${x.why.length?`<p style="color:#fbbf24">${esc(x.why.join(", "))}</p>`:""}
   </div></div>
   <div class="lch">${launches(s).map(L=>{const q=launchLv(x,L);return`<div><i style="background:${q.lv<0?"#7a8794":COL[q.lv]}"></i><b>${esc(L.n)}</b><small>${comp(L.f)}–${comp(L.t)} · ${L.f}–${L.t}°${L.al?" · ▲ "+L.al+" m":""}</small><span>${q.lv===2?"✅":q.lv===1?"⚠️":"⛔"} ${esc(q.txt)}</span></div>`}).join("")}</div>
@@ -524,6 +519,9 @@ function openCard(id,fly){
   <div class="strip">${strip.map(o=>`<div data-k="${o.k}" class="${o.k===i?"cur":""}" style="background:${COL[o.y.lv]}">${o.y.climb>=0.3?o.y.climb.toFixed(1):""}</div>`).join("")}</div>
   <div class="sh">${strip.map(o=>`<span>${o.t.getHours()}</span>`).join("")}</div>
   <div class="note">Vietor hore: ~1500 m ${x.w85==null?"–":comp(x.d85)+" "+ms(x.w85)} m/s · ~3000 m ${x.w70==null?"–":comp(x.d70)+" "+ms(x.w70)} m/s · zrážky ${x.pp} % · CAPE ${Math.round(x.cape)}</div>
+  <div style="font-size:14px;font-weight:700;margin-top:14px">Pristátie a parkovanie</div>
+  <div class="lch" id="lzList">${landHtml(s)}</div>
+  <button id="cLz" style="margin-top:8px;width:100%;min-height:36px;font-size:14px">+ Pridať vlastnú pristávačku</button>
   <div class="srcb">${s.cu?"":`<button data-src="antik">📡 Živá stanica</button>`}<button data-src="windy">🌬️ Windy</button><button id="cF">${fav.has(s.id)?"★":"☆"}</button></div>
   <div id="srcF"></div>
   <div class="acts">${s.cu?`<button id="cD" style="min-height:34px">Zmazať miesto</button>`:`<a href="https://startovacky.antik.sk/?s=${encodeURIComponent(s.id)}" target="_blank" rel="noopener">Pristávačky, parkovanie a prekážky (Živel Vzduch)</a>`}
@@ -535,6 +533,10 @@ function openCard(id,fly){
   if(keepSrc){$("srcF").innerHTML=keepSrc;const b=D.querySelector(`.srcb [data-src="${keepOn}"]`);b&&b.classList.add("on")}
   $("cX").onclick=closeCard;
   $("cF").onclick=()=>toggleFav(s.id);
+  $("cLz").onclick=()=>startLz(s.id);
+  $("lzList").onclick=e=>{const b=e.target.closest("[data-dellz]");if(!b)return;if(b.dataset.arm!=="1"){b.dataset.arm="1";b.textContent="Naozaj?";return}
+    myLz=myLz.filter(z=>z.id!==b.dataset.dellz);ls("pg_lz",myLz);drawFans();openCard(s.id,false)};
+  {const d=lands(s),need=d.l.filter(z=>z.alt==null);if(need.length)elev(need).then(a=>{need.forEach((z,k)=>z.alt=a[k]);if(selId===s.id){$("lzList").innerHTML=landHtml(s);drawFans()}})}
   if(s.cu)$("cD").onclick=e=>{if(e.target.dataset.arm!=="1"){e.target.dataset.arm="1";e.target.textContent="Naozaj zmazať?";return}
     const k=sites.indexOf(s);sites.splice(k,1);custom=custom.filter(c=>c.id!==s.id);ls("pg_custom",custom);closeCard();buildMarkers();refresh()};
   D.querySelector(".srcb").onclick=e=>{const b=e.target.closest("[data-src]");if(!b)return;
@@ -545,7 +547,16 @@ function openCard(id,fly){
     $("srcF").innerHTML=`<iframe src="${u}" title="zdroj" loading="lazy" style="width:100%;height:420px;border:0;border-radius:10px;margin-top:8px;background:#16253b"></iframe>`};
   D.querySelector(".strip").onclick=e=>{const b=e.target.closest("[data-k]");if(b){const k=idx.indexOf(+b.dataset.k);if(k>=0)setCur(k)}};
 }
-function closeCard(){selId=null;$("panel").classList.remove("showdet");$("pSumT").textContent="Štartovačky";markers.forEach(o=>o.el.classList.remove("sel"));drawFans()}
+function landHtml(s){
+  const d=lands(s),L=launches(s)[0],top=L&&(L.al||s.al||s.ge)||0,nav=(la,lo)=>`<a href="https://www.google.com/maps/dir/?api=1&destination=${la},${lo}" target="_blank" rel="noopener" style="color:#7fa6ff">navigovať</a>`;
+  if(!d.l.length&&!d.p.length)return`<div style="display:block"><small>Pre tento kopec zatiaľ nemám pristávačky – pozri odkaz Živel Vzduch nižšie alebo pridaj vlastnú.</small></div>`;
+  return d.l.map(z=>`<div><i style="background:#4ade80"></i><b>🪂 ${esc(z.n)}${z.my?" (moja)":""}</b><small>${z.alt!=null?`▲ ${Math.round(z.alt)} m · prevýšenie ${Math.round(top-z.alt)} m · `:""}${kmd(L||s,z).toFixed(1)} km od štartu · ${nav(z.la,z.lo)}</small>${z.note?`<span>${esc(z.note)}</span>`:""}${z.my?`<button data-dellz="${esc(z.id)}" style="min-height:30px;font-size:12px;margin-top:4px;justify-self:start">Zmazať</button>`:""}</div>`).join("")
+   +d.o.map(z=>`<div><i style="background:#ef4444"></i><b>⚠ ${esc(z.n)}</b><small>prekážka – na mape červená</small></div>`).join("")
+   +d.p.map(z=>`<div><i style="background:#2f6bff"></i><b>🅿 ${esc(z.n)}</b><small>${nav(z.la,z.lo)}</small>${z.note?`<span>${esc(z.note)}</span>`:""}</div>`).join("");
+}
+let lzFor=null;
+function startLz(id){lzFor=id;pickMode="lz";$("msg").textContent="Klikni na mape na miesto pristátia…";map.getCanvas().style.cursor="crosshair";if(window.innerWidth<=700)$("panel").classList.add("mini")}
+function closeCard(){selId=null;$("panel").classList.remove("showdet");markers.forEach(o=>o.el.classList.remove("sel"));drawFans()}
 
 /* ---------- farebná vrstva ---------- */
 function gval(la,lo,fn){
@@ -565,10 +576,7 @@ function pval(p,kind){
   if(kind==="termika")r=climbAt(h.temperature_2m[i]??0,h.dew_point_2m[i]??0,h.boundary_layer_height[i]??0,h.shortwave_radiation[i]??0);
   else if(kind==="oblaky")r=h.cloud_cover[i]??0;
   else if(kind==="dazd")r=h.precipitation[i]??0;
-  else if(kind==="w10"){const a=toUV(h.wind_speed_10m[i]??0,h.wind_direction_10m[i]??0),w85=h.wind_speed_850hPa?.[i];
-    let f=Math.min(1,Math.max(0,((p.ge||0)-500)/1000));if(w85==null)f=0;const b=toUV(w85||0,h.wind_direction_850hPa[i]??0);
-    r=[a[0]*(1-f)+b[0]*f,a[1]*(1-f)+b[1]*f]}
-  else{const lev=kind.slice(1);r=toUV(h["wind_speed_"+lev+"hPa"][i]??0,h["wind_direction_"+lev+"hPa"][i]??0)}
+  else{const lev=kind.slice(1),sk=lev==="10"?"wind_speed_10m":"wind_speed_"+lev+"hPa",dk=lev==="10"?"wind_direction_10m":"wind_direction_"+lev+"hPa";r=toUV(h[sk][i]??0,h[dk][i]??0)}
   return p.c[k]=r;
 }
 const RAMP={
@@ -640,7 +648,9 @@ $("bdlg").onclick=e=>{const b=e.target.closest("[data-b]");if(b){setBase(b.datas
 let pickMode=false,pick=null;
 $("fD").innerHTML=Object.keys(DIRS).map(k=>`<label><input type="checkbox" value="${k}">${k}</label>`).join("");
 $("tAdd").onclick=()=>{pickMode=!pickMode;$("tAdd").classList.toggle("on",pickMode);$("msg").textContent=pickMode?"Klikni na mape na miesto štartu…":"";map.getCanvas().style.cursor=pickMode?"crosshair":""};
-map.on("click",e=>{if(!pickMode)return;pickMode=false;$("tAdd").classList.remove("on");$("msg").textContent="";map.getCanvas().style.cursor="";
+map.on("click",e=>{if(pickMode==="lz"){pickMode=false;$("msg").textContent="";map.getCanvas().style.cursor="";
+    const n=$("lzN");pick=e.lngLat;$("lzPos").textContent=pick.lat.toFixed(4)+", "+pick.lng.toFixed(4);n.value="";$("lzNote").value="";$("lzdlg").hidden=false;n.focus();return}
+  if(!pickMode)return;pickMode=false;$("tAdd").classList.remove("on");$("msg").textContent="";map.getCanvas().style.cursor="";
   pick=e.lngLat;$("fPos").textContent=pick.lat.toFixed(4)+", "+pick.lng.toFixed(4);$("fN").value="";$("fAl").value="";$("fD").querySelectorAll("input").forEach(c=>c.checked=false);$("dlg").hidden=false;$("fN").focus()});
 $("fC").onclick=()=>{$("dlg").hidden=true};
 $("frm").addEventListener("submit",async e=>{e.preventDefault();if(!pick)return;
@@ -649,7 +659,11 @@ $("frm").addEventListener("submit",async e=>{e.preventDefault();if(!pick)return;
   custom.push(s);ls("pg_custom",custom);sites.push(s);fav.add(s.id);ls("pg_fav",[...fav]);$("dlg").hidden=true;
   try{await loadSites([s])}catch(err){}
   buildMarkers();refresh();openCard(s.id,true)});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"){$("dlg").hidden=true;$("bdlg").hidden=true;if(selId)closeCard()}});
+$("lzC").onclick=()=>{$("lzdlg").hidden=true;$("panel").classList.remove("mini")};
+$("lzfrm").addEventListener("submit",e=>{e.preventDefault();if(!pick||!lzFor)return;
+  myLz.push({id:"z"+Date.now(),site:lzFor,n:$("lzN").value.trim()||"Moja pristávačka",note:$("lzNote").value.trim(),la:+pick.lat.toFixed(5),lo:+pick.lng.toFixed(5),my:1});
+  ls("pg_lz",myLz);$("lzdlg").hidden=true;$("panel").classList.remove("mini");drawFans();openCard(lzFor,false)});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){$("dlg").hidden=true;$("lzdlg").hidden=true;$("bdlg").hidden=true;if(selId)closeCard()}});
 
 legend();loadAll();
 }
