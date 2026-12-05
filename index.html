@@ -142,14 +142,16 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .leg{grid-column:1/-1;font-size:11px;color:var(--mut);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .grad{display:inline-block;width:90px;height:8px;border-radius:4px;vertical-align:0}
 @media(max-width:1000px){.bar{right:12px}}
-@media(max-width:700px){.bar{left:8px;right:8px;bottom:calc(44% + 8px);grid-template-columns:auto 1fr;padding:8px}.bctl{grid-column:1/-1;justify-content:flex-start}.leg{display:none}#panel.mini~.bar{bottom:60px}}
+#bGear{display:none}
+@media(max-width:700px){.bar{left:8px;right:8px;bottom:calc(44% + 8px);grid-template-columns:auto 1fr auto;padding:8px}#bGear{display:block}.bctl{grid-column:1/-1;justify-content:flex-start;display:none}.bar.open .bctl{display:flex}#ticks{display:none}.tl{padding-bottom:0}.leg{display:none}#panel.mini~.bar{bottom:60px}}
 </style>
 <div class="bar">
   <button id="play" aria-label="Prehrať" style="min-height:34px;width:40px;padding:0">▶</button>
   <div id="tLbl">–</div>
+  <button id="bGear" aria-label="Nastavenia" style="min-height:34px;padding:0 12px;justify-self:end">⚙ ▾</button>
   <div class="bctl">
     <button id="bNow">TERAZ</button>
-    <select id="wmode" aria-label="Zobrazenie vetra"><option value="oboje">Šípky + prúdy</option><option value="sipky">Len šípky</option><option value="prudy">Len prúdy</option><option value="nic">Bez vetra</option></select>
+    <select id="wmode" aria-label="Zobrazenie vetra"><option value="prudy">Prúdy vetra</option><option value="nic">Bez vetra</option></select>
     <select id="lev" aria-label="Výška vetra"><option value="10">Vietor pri zemi</option><option value="850">Vietor ~1500 m</option><option value="700">Vietor ~3000 m</option></select>
     <div class="seg" id="gLay"><button data-l="termika">Termika</button><button data-l="oblaky">Oblaky</button><button data-l="dazd">Dážď</button><button data-l="ziadna">Nič</button></div>
   </div>
@@ -245,7 +247,8 @@ myLz=ls("pg_lz")||[];
 let fav=new Set(ls("pg_fav")||["slopovo","magin-hrad"]);
 let custom=ls("pg_custom")||[];
 const sites=DB.map(x=>({id:x[0],n:x[1],la:x[2],lo:x[3],al:x[4]||0,r:x[5],ty:x[6],mx:x[7]?x[7]*3.6:0})).concat(custom);
-let st=Object.assign({lay:"termika",lev:"10",fil:"all",base:"sat",d3:true,wmode:"oboje"},ls("pg_ui3")||{});
+let st=Object.assign({lay:"termika",lev:"10",fil:"all",base:"sat",d3:true,wmode:"prudy"},ls("pg_ui3")||{});
+if(st.wmode!=="nic")st.wmode="prudy";
 const saveUI=()=>ls("pg_ui3",st);
 let times=[],idx=[],cur=0,grid=null,selId=null,markers=[];
 
@@ -510,6 +513,7 @@ function openCard(id,fly){
     <p>Zelené výseky = smery štartu.</p>
     <p>Šípka = odkiaľ fúka: <b>${comp(x.wd)}</b>, ${windW(x.ws)} <b>${ms(x.ws)} m/s</b>.${s.mx?` Limit ${ms(s.mx)} m/s.`:""}</p>
     ${x.why.length?`<p style="color:#fbbf24">${esc(x.why.join(", "))}</p>`:""}
+    <p style="color:var(--mut);font-size:13px">Na mape biele čiarky letia tam, <b>kam</b> vietor fúka (ako na Windy) – pri ${comp(x.wd)} vetre teda smerom na ${comp(x.wd+180)}.</p>
     ${x.up?`<p style="color:#93c5fd">↗ ${esc(x.up)}</p>`:""}
   </div></div>
   <div class="lch">${launches(s).map(L=>{const q=launchLv(x,L);return`<div><i style="background:${q.lv<0?"#7a8794":COL[q.lv]}"></i><b>${esc(L.n)}</b><small>${comp(L.f)}–${comp(L.t)} · ${L.f}–${L.t}°${L.al?" · ▲ "+L.al+" m":""}</small><span>${q.lv===2?"✅":q.lv===1?"⚠️":"⛔"} ${esc(q.txt)}</span></div>`}).join("")}</div>
@@ -604,7 +608,7 @@ function drawHeat(){
 }
 function legend(){
   const L2={termika:["termika","linear-gradient(90deg,rgba(255,235,120,.6),#ffaa32,#f05028,#aa1e8c)","slabá → silná"],oblaky:["oblačnosť","linear-gradient(90deg,transparent,#dce1e8)","jasno → zamračené"],dazd:["zrážky","linear-gradient(90deg,rgba(60,140,255,.4),#1e5aff,#7828dc)","slabé → silné"]}[st.lay];
-  $("leg").innerHTML=`<span>● <b style="color:var(--ok)">dá sa lietať</b> <b style="color:var(--meh)">hraničné</b> <b style="color:var(--bad)">nelietať</b></span>`+(L2?`<span>${L2[0]}: <i class="grad" style="background:${L2[1]}"></i> ${L2[2]}</span>`:"")+(st.kk7?`<span>KK7: farebné škvrny = miesta, kde piloti reálne točili termiku (z tisícov letov)</span>`:"")+(st.wmode==="nic"?"":`<span>šípky aj prúdy idú tam, KAM vietor fúka: <b style="color:#fff">do 3</b> <b style="color:#9be7ff">do 5,5</b> <b style="color:#ffe14d">do 8</b> <b style="color:#ff5d7a">nad 8 m/s</b></span>`);
+  $("leg").innerHTML=`<span>● <b style="color:var(--ok)">dá sa lietať</b> <b style="color:var(--meh)">hraničné</b> <b style="color:var(--bad)">nelietať</b></span>`+(L2?`<span>${L2[0]}: <i class="grad" style="background:${L2[1]}"></i> ${L2[2]}</span>`:"")+(st.kk7?`<span>KK7: farebné škvrny = miesta, kde piloti reálne točili termiku (z tisícov letov)</span>`:"")+(st.wmode==="nic"?"":`<span>biele čiarky letia tam, KAM vietor fúka: <b style="color:#fff">do 3</b> <b style="color:#9be7ff">do 5,5</b> <b style="color:#ffe14d">do 8</b> <b style="color:#ff5d7a">nad 8 m/s</b></span>`);
 }
 
 /* ---------- animácia vetra ---------- */
@@ -649,7 +653,7 @@ function paintArrows(t){
 }
 function resetP(){
   wc.width=wc.clientWidth;wc.height=wc.clientHeight;wx.clearRect(0,0,wc.width,wc.height);
-  const n=Math.min(1800,Math.round(wc.width*wc.height/1000));
+  const n=Math.min(2600,Math.round(wc.width*wc.height/700));
   parts=Array.from({length:n},()=>({ll:null,a:Math.random()*80|0}));
   drawArrows();
 }
@@ -660,7 +664,7 @@ function step(t){
   if(running&&ARR.length)paintArrows(t||performance.now());
   if(!running||!grid||!(st.wmode==="prudy"||st.wmode==="oboje"))return;
   wx.globalCompositeOperation="destination-in";wx.fillStyle="rgba(0,0,0,0.9)";wx.fillRect(0,0,wc.width,wc.height);
-  wx.globalCompositeOperation="source-over";wx.lineWidth=1.5;
+  wx.globalCompositeOperation="source-over";wx.lineWidth=1.4;
   const kind="w"+st.lev,z=map.getZoom(),k=5.5e-4*Math.pow(2,8-z);
   for(const p of parts){
     if(!p.ll||p.a++>80){spawn(p);continue}
@@ -668,8 +672,7 @@ function step(t){
     const n=[p.ll[0]+uv[0]*k/Math.cos(p.ll[1]*Math.PI/180),p.ll[1]+uv[1]*k];
     const a=map.project(p.ll),b=map.project(n);
     if(b.x<0||b.y<0||b.x>wc.width||b.y>wc.height){spawn(p);continue}
-    const spd=Math.hypot(uv[0],uv[1]),al=Math.min(0.8,0.18+spd/25)*(st.wmode==="oboje"?0.75:1);wx.strokeStyle=`rgba(${spCol(spd)},${al.toFixed(2)})`;wx.beginPath();wx.moveTo(a.x,a.y);wx.lineTo(b.x,b.y);wx.stroke();
-    wx.fillStyle=`rgba(255,255,255,${Math.min(1,al+0.2).toFixed(2)})`;wx.fillRect(b.x-1.2,b.y-1.2,2.4,2.4);
+    const spd=Math.hypot(uv[0],uv[1]);wx.strokeStyle=`rgba(${spCol(spd)},${Math.min(0.85,0.35+spd/30).toFixed(2)})`;wx.beginPath();wx.moveTo(a.x,a.y);wx.lineTo(b.x,b.y);wx.stroke();
     p.ll=n;
   }
 }
@@ -683,6 +686,7 @@ const syncBtns=()=>{$("gLay").querySelectorAll("button").forEach(b=>b.classList.
 syncBtns();
 $("gLay").onclick=e=>{const b=e.target.closest("[data-l]");if(!b)return;st.lay=b.dataset.l;saveUI();syncBtns();drawHeat()};
 $("lev").onchange=e=>{st.lev=e.target.value;saveUI();resetP()};
+$("bGear").onclick=()=>document.querySelector(".bar").classList.toggle("open");
 $("wmode").onchange=e=>{st.wmode=e.target.value;saveUI();resetP();legend()};
 $("t3d").onclick=()=>set3d(!st.d3);
 $("tKk7").onclick=()=>{setKk7(!st.kk7);if(st.kk7&&st.lay==="termika"){st.lay="ziadna";saveUI();syncBtns();drawHeat()}};
