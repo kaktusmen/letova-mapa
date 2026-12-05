@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Letová mapa</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: priateľský letový nástroj, aj pre začiatočníka
+   IDEA: mapa ako Windy – vietor prúdi cez kopce, štartovačky svietia ako semafor
+   PICTURE: celoobrazovková mapa s animovaným vetrom
+   COLOUR/TYPE: tmavá mapa, biele panely, zelená/oranžová/červená len pre verdikt; Figtree
+   LAYOUT: mapa, ovládanie hore, čas dole, karta vpravo / zospodu na mobile */
+:root{--panel:rgba(255,255,255,.96);--ink:#0f1c28;--mut:#5b6b7a;--line:#dbe3ea;--sky:#0a5cff;--ok:#16a34a;--meh:#f59e0b;--bad:#dc2626}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;font:15px/1.45 Figtree,system-ui,sans-serif;color:var(--ink);overflow:hidden}
+#map{position:absolute;inset:0;background:#1b2530}
+button,select,input{font:inherit;font-size:15px;min-height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:0 12px}
+button{cursor:pointer;font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+.on{background:var(--sky)!important;color:#fff!important;border-color:var(--sky)!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<canvas id="heat" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:400"></canvas>
+<canvas id="wind" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:401"></canvas>
+
+<style>
+.top{position:absolute;top:10px;left:10px;right:10px;z-index:1000;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{background:var(--panel);border-radius:12px;padding:6px 12px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.brand b{font-size:18px;font-weight:800;display:block;line-height:1.1}
+.brand small{color:var(--mut)}
+.grp{display:flex;gap:4px;background:var(--panel);border-radius:12px;padding:4px;box-shadow:0 2px 10px rgba(0,0,0,.25);flex-wrap:wrap}
+.grp button,.grp select{border:0;min-height:36px;padding:0 10px;font-size:14px}
+.leaflet-top.leaflet-left{top:auto;bottom:120px}
+#msg{position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:1000;background:var(--panel);padding:8px 14px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.25);font-size:14px}
+#msg:empty{display:none}
+</style>
+<div class="top">
+  <div class="brand"><b>Letová mapa</b><small>štartovačky · vietor · termika</small></div>
+  <div class="grp" id="gLay" title="Farebná vrstva">
+    <button data-l="termika" class="on">Termika</button><button data-l="oblaky">Oblaky</button><button data-l="dazd">Dážď</button><button data-l="ziadna">Bez vrstvy</button>
+  </div>
+  <div class="grp" id="gLev" title="Vietor – výška">
+    <button data-v="10" class="on">Vietor pri zemi</button><button data-v="850">~1500 m</button><button data-v="700">~3000 m</button>
+  </div>
+  <div class="grp">
+    <select id="fil" aria-label="Filter"><option value="all">Všetky štartovačky</option><option value="fav">⭐ Obľúbené</option><option value="k">Školské (začiatočníci)</option><option value="t">Termické</option><option value="s">Svahové</option></select>
+    <select id="base" aria-label="Mapa"><option value="dark">Tmavá mapa</option><option value="topo">Turistická</option><option value="sat">Satelit</option></select>
+    <button id="bAdd">+ Vlastné miesto</button>
+  </div>
+</div>
+<div id="msg">Načítavam predpoveď…</div>
+
+<style>
+.bar{position:absolute;left:10px;right:10px;bottom:10px;z-index:1000;background:var(--panel);border-radius:14px;box-shadow:0 2px 14px rgba(0,0,0,.3);padding:8px 12px;display:grid;grid-template-columns:auto auto 1fr;gap:10px;align-items:center}
+#tLbl{font-weight:800;font-size:17px;white-space:nowrap;min-width:120px}
+#slider{width:100%;min-height:36px;padding:0;accent-color:var(--sky)}
+.days{grid-column:1/-1;display:flex;gap:4px;overflow-x:auto}
+.days button{min-height:32px;font-size:13px;padding:0 10px;flex:none}
+.leg{grid-column:1/-1;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mut);flex-wrap:wrap}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-2px;margin-right:3px}
+.grad{width:120px;height:10px;border-radius:5px;display:inline-block}
+@media(max-width:600px){.bar{grid-template-columns:auto 1fr}#tLbl{grid-column:1/-1;order:-1}.leg{display:none}}
+</style>
+<div class="bar">
+  <button id="play" aria-label="Prehrať">▶</button>
+  <div id="tLbl">–</div>
+  <input type="range" id="slider" min="0" max="0" value="0" aria-label="Čas">
+  <div class="days" id="days"></div>
+  <div class="leg"><span><i style="background:var(--ok)"></i>dá sa lietať</span><span><i style="background:var(--meh)"></i>hraničné</span><span><i style="background:var(--bad)"></i>nelietať</span>
+    <span id="legL" style="margin-left:10px"></span></div>
+</div>
+
+<style>
+.mk{width:30px;height:30px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.5);display:grid;place-items:center;color:#fff;font-weight:800;font-size:11px}
+.mk svg{width:18px;height:18px}
+.mk.l0{background:var(--bad)}.mk.l1{background:var(--meh)}.mk.l2{background:var(--ok)}.mk.lx{background:#7a8794}
+.mk.fav{border-color:#ffd400;border-width:3px}
+.lbl{background:rgba(255,255,255,.9);border:0;box-shadow:none;font-size:12px;font-weight:600;padding:1px 6px;border-radius:6px}
+.lbl::before{display:none}
+.zo .lbl{display:none}
+</style>
+
+<style>
+#card{position:absolute;z-index:1100;top:70px;right:10px;width:370px;max-height:calc(100% - 210px);overflow:auto;background:var(--panel);border-radius:16px;box-shadow:0 4px 20px rgba(0,0,0,.35);padding:16px}
+#card[hidden]{display:none}
+@media(max-width:600px){#card{top:auto;bottom:0;left:0;right:0;width:auto;max-height:62%;border-radius:16px 16px 0 0;z-index:1200}}
+.ch{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.ch h2{margin:0;font-size:22px;line-height:1.15}
+.ch small{color:var(--mut)}
+.x{min-height:36px;width:36px;padding:0;flex:none}
+.verd{margin:12px 0;padding:12px;border-radius:12px;color:#fff;font-size:16px;line-height:1.35}
+.verd.l0{background:var(--bad)}.verd.l1{background:var(--meh);color:#1d1400}.verd.l2{background:var(--ok)}
+.rose{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center}
+.rose p{margin:0 0 4px;font-size:14px}
+.ic{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0;text-align:center}
+.ic div{background:#f1f5f9;border-radius:10px;padding:6px 2px;font-size:12px;color:var(--mut)}
+.ic b{display:block;font-size:20px;color:var(--ink);line-height:1.2}
+.strip{display:grid;grid-template-columns:repeat(14,1fr);gap:2px;margin:6px 0 2px}
+.strip div{height:30px;border-radius:5px;display:grid;place-items:center;font-size:10px;color:#fff;font-weight:700;cursor:pointer}
+.strip div.cur{outline:2px solid var(--ink);outline-offset:1px}
+.sh{display:grid;grid-template-columns:repeat(14,1fr);gap:2px;font-size:10px;color:var(--mut);text-align:center}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.acts a{color:var(--sky);font-size:14px;margin-right:10px}
+.note{font-size:12px;color:var(--mut);margin-top:10px}
+.srcb{display:flex;gap:6px;margin-top:12px}.srcb button{flex:1}
+@media(min-width:601px){#card:has(iframe){width:440px}}
+</style>
+<div id="card" hidden></div>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:2000;padding:12px}
+.modal[hidden]{display:none}
+.box{background:#fff;border-radius:16px;padding:18px;width:min(420px,100%)}
+.box label{display:block;font-size:14px;color:var(--mut);margin-top:10px}
+.box input{width:100%}
+.dirs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px}
+.dirs label{margin:0;display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;color:var(--ink)}
+.dirs input{width:auto;min-height:0}
+.fb{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+</style>
+<div id="dlg" class="modal" hidden><div class="box"><form id="frm">
+  <h2 style="margin:0">Vlastné miesto</h2>
+  <div class="note" id="fPos"></div>
+  <label>Názov<input id="fN" required></label>
+  <label>Nadm. výška štartu (m)<input id="fAl" inputmode="numeric" placeholder="nechaj prázdne = podľa mapy"></label>
+  <label>Odkiaľ môže fúkať vietor pri štarte</label>
+  <div class="dirs" id="fD"></div>
+  <div class="fb"><button type="button" id="fC">Zrušiť</button><button class="on">Uložiť</button></div>
+</form></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const DB=[["baba - rajecka lesna","Baba - Rajecká Lesná",49.0445,18.6714,1037,[[270,0]],"st",7],["baldovce","Baldovce",48.9848,20.7291,529,[[335,80]],"",0],["baranovo-pansky-diel","Baranovo / Panský diel",48.7872,19.1423,980,[[145,180],[195,235],[135,190]],"t",0],["baske","Baske",48.8618,18.2447,660,[[145,170]],"t",0],["borova-skala","Borova Skala",49.2032,18.9273,688,[[285,335]],"st",0],["bukova-horka","Buková Hôrka",49.1312,20.9308,663,[[265,10]],"s",8],["borova","Bôrová",48.7652,18.7727,562,[[250,315]],"st",0],["buce","Búče",49.0753,20.9413,958,[[150,205]],"st",7],["chopok","Chopok",48.9437,19.589,1977,[[275,0],[110,245],[330,60]],"st",0],["chvojno","Chvojno",48.528,19.3352,495,[[190,235]],"sk",0],["cigel","Cígeľ",48.6972,18.6558,778,[[335,25]],"st",0],["devicany","Devičany",48.322,18.6903,334,[[100,170]],"s",0],["dlha","Dlhá",48.8363,21.9685,null,[[145,215]],"",0],["donovaly","Donovaly - Nová Hoľa",48.8886,19.2301,1350,[[155,240],[0,25]],"t",7],["horna-suca","Horná Súča",48.9567,17.9929,546,[[270,0]],"st",7],["hostovice","Hostovice",49.1259,22.1638,null,[[190,265],[160,255]],"",0],["holazne","Hoľazne",48.9272,18.2827,860,[[130,200]],"st",0],["hradisko","Hradisko",48.8078,17.8328,320,[[315,45]],"sk",0],["stanica-5","Háj",48.6305,20.8697,526,[[135,225]],"s",0],["inovec","Inovec",48.7625,18.0334,939,[[235,310]],"",0],["jakovec","Jakovec",48.8822,21.8783,383,[[170,250]],"",0],["jalna","Jalná",48.5808,18.9531,357,[[268,330]],"st",0],["jamnik","Jamník",48.9465,20.6723,522,[[35,140]],"s",0],["javorinka","Javorinka - Poľana",48.6038,19.5007,910,[[160,190]],"stk",0],["javornik","Javorník",48.915,22.0244,560,[[295,330]],"st",0],["Kamenický Hrad","Kamenický Hrad",49.1954,20.9758,646,[[90,180],[180,260]],"sk",8],["kapusiansky-hrad","Kapušiansky hrad",49.0551,21.3195,480,[[180,225]],"st",0],["kohut","Kohút",49.1191,21.0196,521,[[0,90]],"st",7],["kokoska","Kokoška",49.0469,19.3221,669,[[335,75]],"sk",7],["krivostianka","Krivoštianka",48.8935,21.8537,438,[[145,235],[315,30]],"s",0],["kralova-hola","Kráľova Hoľa",48.8823,20.139,1928,[[150,245],[140,190]],"st",0],["krizna","Krížna",48.8764,19.079,1529,[[145,240]],"t",5],["kubinska-hola","Kubínska hoľa",49.2698,19.2542,1332,[[110,190]],"st",0],["lendak","Lendak",49.2373,20.3389,836,[[120,190]],"st",7],["liestany-chota-hora","Liešťany - Chotá hora",48.8376,18.4973,562,[[180,260]],"",0],["litwinka-8","Litwinka - PL",49.3827,20.1243,873,[[280,345]],"stk",6],["lubin","Lubín",48.6744,18.4868,445,[[185,225],[90,125]],"",0],["magas-hegy","Magas Hegy",48.4025,21.6319,null,[[345,55]],"",0],["magin-hrad","Maginhrad",48.448,19.9839,423,[[240,300],[180,290],[160,290]],"stk",8],["maly-bukovec","Malý Bukovec",49.0546,22.381,908,[[10,50],[190,235]],"st",0],["maninec","Manínec",49.1183,18.4916,580,[[130,190]],"st",0],["marduna","Marduňa",49.1124,20.9777,740,[[10,50]],"s",0],["martinske-hole","Martinské Hole",49.0964,18.8241,1430,[[45,135]],"t",7],["Raven","Modrý Kameň",48.23,19.3151,497,[[30,125]],"st",6],["nova-bana","Nová Baňa",48.4319,18.6619,640,[[110,155]],"st",0],["nalepkovo","Nálepkovo",48.8512,20.6234,786,[[145,235]],"t",7],["oresany","Orešany",48.4582,17.4125,497,[[85,170]],"t",0],["ostry-vrch","Ostrý vrch",48.8011,17.4971,565,[[260,305]],"st",0],["ovcie","Ovčie",48.9705,20.9752,626,[[190,255]],"sk",8],["peckova","Pecková",48.7698,17.4477,562,[[300,15]],"s",0],["plachtince","Plachtince",48.239,19.306,459,[[220,300]],"st",6],["plavecky-hrad","Plavecký hrad",48.4936,17.2684,385,[[220,265]],"st",0],["podhradie-luka","Podhradie - lúka",48.6792,18.6397,720,[[295,325],[220,265]],"s",0],["podhradie-skala","Podhradie - skala",48.689,18.64,665,[[215,265]],"st",0],["podkonice","Podkonické Pleše",48.8165,19.2415,937,[[120,240]],"st",7],["stanica-2","Rebro",48.6191,20.78,725,[[140,220]],"st",5],["revan","Reváň",48.9648,18.6334,1195,[[180,260]],"st",0],["rohy","Rohy",48.5484,19.3542,593,[[170,200]],"st",0],["rohacka","Roháčka",49.0432,19.5999,768,[[280,350]],"sk",7],["roztoki-gorne","Roztoki Górne",49.1449,22.3545,945,[[175,260]],"",0],["siminy","Siminy",49.2083,20.7277,1223,[[320,120]],"t",7],["sinec-petosovo","Sinec - Petošovo",48.5807,19.8803,770,[[340,50]],"st",0],["skalka-kremnica","Skalka",48.7405,18.9963,1205,[[60,120]],"t",0],["skalnate-pleso","Skalnaté Pleso",49.1845,20.2324,1725,[[90,180],[80,135]],"t",0],["slopovo","Slopovo",48.5951,19.8437,840,[[130,220],[30,130]],"st",8],["solisko","Solisko",49.1513,20.037,2095,[[185,275],[120,145]],"t",0],["Solosnica","Sološnica",48.4589,17.2511,362,[[315,350]],"sk",8],["spissky-hrad","Spišský Hrad",48.9981,20.7724,555,[[350,75]],"s",7],["stozok","Stožok",48.5115,19.3659,600,[[305,345]],"s",0],["stanica-1","Straník",49.2365,18.8257,735,[[135,225],[270,359]],"st",5],["slubica","Sľubica",48.9734,20.8722,1114,[[210,320]],"t",7],["tisovec-sajba","Tisovec - Šajba",48.6972,19.958,930,[[185,230]],"st",0],["trencianske-mitice","Trenčianske Mitice",48.8207,18.1104,515,[[85,130]],"s",0],["velka-kycera","Veľká Kýčera",49.143,22.1108,520,[[195,235]],"sk",0],["Velky-lopenik","Veľký Lopeník",48.9152,17.7824,890,[[135,225]],"st",7],["velky-vrch","Veľký vrch",48.6479,18.4548,375,[[100,180]],"s",0],["viniansky-hrad","Viniansky hrad",48.8194,21.9485,280,[[165,205]],"s",0],["vojnianska-hora","Vojnianska hora",49.2575,20.4468,863,[[90,190],[190,260],[250,300]],"sk",7],["vojsin","Vojšín",48.4839,18.5917,770,[[330,40]],"s",0],["vysoka","Vysoká",49.4022,18.6898,783,[[320,30]],"t",7],["zobor","Zobor",48.3427,18.105,551,[[100,200]],"",0],["zobrana","Zobraná",48.8859,21.3495,526,[[165,260]],"s",7],["zaruby","Záruby",48.5265,17.3898,600,[[300,360]],"st",0],["stanica-8","Čierna Kopa",49.1837,20.7831,1121,[[45,135],[0,45]],"t",7],["cihoc","Čihoc",48.7352,18.424,800,[[100,175],[130,220]],"t",0],["cipcie","Čipčie",49.1336,18.7662,898,[[145,240]],"",0],["cicmany","Čičmany",48.9463,18.5294,940,[[285,345],[350,40]],"st",0],["durkovec","Ďurkovec",49.0991,22.4253,1130,[[170,220]],"t",0],["stos","Štós",48.682,18.9332,762,[[275,325]],"t",0],["sutovce","Šútovce",48.8062,18.5432,560,[[180,255]],"st",0],["zibrica","Žibrica",48.366,18.1479,505,[[260,295]],"s",0]];
+const DIRS={S:0,SV:45,V:90,JV:135,J:180,JZ:225,Z:270,SZ:315};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+const angd=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
+const comp=a=>Object.keys(DIRS)[Math.round((((a%360)+360)%360)/45)%8];
+const inR=(a,f,t)=>((a-f+360)%360)<=((t-f+360)%360||360);
+const rdist=(a,rs)=>Math.min(...rs.map(([f,t])=>inR(a,f,t)?0:Math.min(angd(a,f),angd(a,t))));
+const dn=["nedeľa","pondelok","utorok","streda","štvrtok","piatok","sobota"],dns=["Ne","Po","Ut","St","Št","Pi","So"];
+const ms=v=>(v/3.6).toFixed(1);
+const hh=d=>String(d.getHours()).padStart(2,"0")+":00";
+const toUV=(s,d)=>[-s*Math.sin(d*Math.PI/180),-s*Math.cos(d*Math.PI/180)];
+
+let fav=new Set(ls("pg_fav")||["slopovo","magin-hrad"]);
+let custom=ls("pg_custom")||[];
+const sites=DB.map(x=>({id:x[0],n:x[1],la:x[2],lo:x[3],al:x[4]||0,r:x[5],ty:x[6],mx:x[7]?x[7]*3.6:0})).concat(custom);
+let st=Object.assign({lay:"termika",lev:"10",fil:"all",base:"dark"},ls("pg_ui")||{});
+const saveUI=()=>ls("pg_ui",st);
+let times=[],idx=[],cur=0,grid=null,selId=null;
+
+/* ---------- mapa ---------- */
+const map=L.map("map",{zoomControl:true,minZoom:6,maxZoom:15}).setView([48.75,19.6],8);
+const BASES={
+ dark:L.layerGroup([
+   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade_Dark/MapServer/tile/{z}/{y}/{x}",{attribution:"© Esri",maxZoom:15}),
+   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",{maxZoom:15,opacity:.45}),
+   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",{maxZoom:15})]),
+ topo:L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap, © OpenTopoMap",subdomains:"abc",maxZoom:15}),
+ sat:L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{attribution:"© Esri"})
+};
+let baseL=BASES[st.base]||BASES.dark;baseL.addTo(map);
+const mLayer=L.layerGroup().addTo(map);
+const zoomCls=()=>map.getContainer().classList.toggle("zo",map.getZoom()<9);zoomCls();map.on("zoomend",zoomCls);
+
+/* ---------- výpočty ---------- */
+function calc(h,i,s,ge){
+  const g=k=>h[k]?h[k][i]:null;
+  const al=s.al||ge;
+  const w10=g("wind_speed_10m")||0,d10=g("wind_direction_10m")||0,w85=g("wind_speed_850hPa"),d85=g("wind_direction_850hPa");
+  let f=Math.min(1,Math.max(0,(al-500)/1000));if(w85==null)f=0;
+  const [u1,v1]=toUV(w10,d10),[u2,v2]=toUV(w85||0,d85||0);
+  const u=u1*(1-f)+u2*f,v=v1*(1-f)+v2*f;
+  const ws=Math.hypot(u,v),wd=(Math.atan2(-u,-v)*180/Math.PI+360)%360;
+  const T=g("temperature_2m"),Td=g("dew_point_2m");
+  const base=ge+Math.max(0,125*((T??0)-(Td??0)));
+  const blh=g("boundary_layer_height")||0,sw=g("shortwave_radiation")||0;
+  const top=ge+Math.min(blh,Math.max(0,base-ge)||blh);
+  const H=0.25*sw/1200,wst=H>0&&blh>0?Math.cbrt(9.81/((T??10)+273)*H*blh):0;
+  const above=top-al;
+  let climb=Math.max(0,wst-1);if(above<200)climb=above>0?climb*above/200:0;
+  const gust=g("wind_gusts_10m")||0,pp=g("precipitation_probability")||0,pr=g("precipitation")||0,cape=g("cape")||0,li=g("lifted_index"),lc=g("cloud_cover_low")||0,cc=g("cloud_cover")||0;
+  let lv=2;const why=[];
+  const bad=t=>{lv=0;why.push(t)},meh=t=>{if(lv>1)lv=1;why.push(t)};
+  if(pr>0.3||pp>=60)bad("bude pršať");else if(pp>=30)meh("môže pršať");
+  const mx=s.mx||28;
+  if(ws>mx||gust>mx+17)bad("príliš silný vietor");else if(ws>mx*0.75)meh("dosť silný vietor");
+  if(gust-w10>20)meh("nárazy vetra");
+  const dd=rdist(wd,s.r);
+  if(ws>=6){if(dd>40)bad("vietor fúka z nesprávnej strany");else if(dd>15)meh("vietor trochu zboku");}
+  if(cape>2000||(li!=null&&li<-4))bad("hrozia búrky");else if(cape>1000)meh("oblaky môžu prerásť do búrky");
+  if(lc>85&&base<al+150)meh("kopec môže byť v oblaku");
+  if(w85!=null&&w85>35)meh("hore silný vietor");
+  return {ws,wd,gust,w85,d85,w70:g("wind_speed_700hPa"),d70:g("wind_direction_700hPa"),base,top,climb,cc,lc,pp,pr,cape,lv,why,T,al};
+}
+function climbAt(T,Td,blh,sw,ge){
+  const base=Math.max(0,125*(T-Td)),top=Math.min(blh,base||blh);
+  const H=0.25*sw/1200;if(H<=0||top<=0)return 0;
+  return Math.max(0,Math.cbrt(9.81/(T+273)*H*top)-1);
+}
+
+/* ---------- načítanie ---------- */
+const SV="temperature_2m,dew_point_2m,cloud_cover,cloud_cover_low,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cape,lifted_index,boundary_layer_height,shortwave_radiation,wind_speed_850hPa,wind_direction_850hPa,wind_speed_700hPa,wind_direction_700hPa";
+const GV="temperature_2m,dew_point_2m,cloud_cover,precipitation,wind_speed_10m,wind_direction_10m,wind_speed_850hPa,wind_direction_850hPa,wind_speed_700hPa,wind_direction_700hPa,boundary_layer_height,shortwave_radiation";
+async function om(pts,vars){
+  const out=[];
+  for(let i=0;i<pts.length;i+=40){
+    const c=pts.slice(i,i+40);
+    const u="https://api.open-meteo.com/v1/forecast?latitude="+c.map(p=>p.la.toFixed(3)).join(",")+"&longitude="+c.map(p=>p.lo.toFixed(3)).join(",")+"&hourly="+vars+"&wind_speed_unit=kmh&timezone=Europe%2FBratislava&forecast_days=7";
+    const r=await fetch(u);if(!r.ok)throw new Error("server "+r.status);
+    let j=await r.json();if(!Array.isArray(j))j=[j];out.push(...j);
+  }
+  return out;
+}
+async function loadSites(list){
+  const res=await om(list,SV);
+  res.forEach((x,k)=>{const s=list[k];s.ge=x.elevation||0;s.f=x.hourly.time.map((t,i)=>calc(x.hourly,i,s,s.ge));if(!times.length)times=x.hourly.time.map(t=>new Date(t))});
+}
+async function loadAll(){
+  $("msg").textContent="Načítavam predpoveď pre štartovačky…";
+  try{await loadSites(sites)}catch(e){$("msg").textContent="Predpoveď sa nepodarilo načítať ("+e.message+"). Skontroluj internet a otvor súbor v prehliadači (Chrome).";return}
+  setupTime();drawMarkers();if(selId)openCard(selId);
+  $("msg").textContent="Načítavam vietor pre mapu…";
+  try{await loadGrid();$("msg").textContent="";drawHeat();resetP()}catch(e){$("msg").textContent="Animácia vetra sa nenačítala – štartovačky fungujú."}
+}
+async function loadGrid(){
+  const lats=[],lons=[];for(let a=47.7;a<=49.75;a+=0.3)lats.push(+a.toFixed(2));for(let o=16.8;o<=22.7;o+=0.45)lons.push(+o.toFixed(2));
+  const pts=[];lats.forEach(la=>lons.forEach(lo=>pts.push({la,lo})));
+  const res=await om(pts,GV);
+  grid={lats,lons,p:res.map(x=>({h:x.hourly,ge:x.elevation||0}))};
+}
+
+/* ---------- čas ---------- */
+function setupTime(){
+  idx=[];times.forEach((t,i)=>{const h=t.getHours();if(h>=7&&h<=20)idx.push(i)});
+  const now=new Date();let k=idx.findIndex(i=>times[i]>=new Date(now.getTime()-3600e3));if(k<0)k=0;
+  $("slider").max=idx.length-1;if(!cur)cur=k;$("slider").value=cur;
+  const days=[...new Set(idx.map(i=>times[i].toDateString()))];
+  $("days").innerHTML=days.map((d,j)=>{const t=new Date(d);return`<button data-d="${j}">${j===0&&t.toDateString()===now.toDateString()?"Dnes":dns[t.getDay()]+" "+t.getDate()+"."+(t.getMonth()+1)+"."}</button>`}).join("");
+  timeLbl();
+}
+const ti=()=>idx[cur]??0;
+function timeLbl(){
+  const t=times[ti()];if(!t)return;
+  $("tLbl").textContent=dns[t.getDay()]+" "+t.getDate()+"."+(t.getMonth()+1)+". "+hh(t);
+  const ds=t.toDateString();
+  [...$("days").children].forEach(b=>{const j=+b.dataset.d;const d0=[...new Set(idx.map(i=>times[i].toDateString()))][j];b.classList.toggle("on",d0===ds)});
+}
+function setCur(k){cur=Math.max(0,Math.min(idx.length-1,k));$("slider").value=cur;timeLbl();drawMarkers();drawHeat();if(selId)openCard(selId,true)}
+$("slider").addEventListener("input",e=>setCur(+e.target.value));
+$("days").addEventListener("click",e=>{const b=e.target.closest("[data-d]");if(!b)return;const days=[...new Set(idx.map(i=>times[i].toDateString()))];const d=days[+b.dataset.d];
+  const cand=idx.map((i,k)=>[i,k]).filter(([i])=>times[i].toDateString()===d);const h13=cand.find(([i])=>times[i].getHours()===13)||cand[0];setCur(h13[1])});
+let playT=null;
+$("play").onclick=()=>{if(playT){clearInterval(playT);playT=null;$("play").textContent="▶";return}
+  $("play").textContent="❚❚";playT=setInterval(()=>setCur(cur>=idx.length-1?0:cur+1),900)};
+
+/* ---------- štartovačky ---------- */
+const arrowSvg=d=>`<svg viewBox="0 0 20 20" style="transform:rotate(${(d+180)%360}deg)"><path d="M10 1 L16 12 L11 10 L11 19 L9 19 L9 10 L4 12 Z" fill="#fff"/></svg>`;
+function visible(s){
+  if(st.fil==="fav")return fav.has(s.id);
+  if(["k","t","s"].includes(st.fil))return (s.ty||"").includes(st.fil);
+  return true;
+}
+function drawMarkers(){
+  mLayer.clearLayers();const i=ti();
+  sites.filter(visible).forEach(s=>{
+    const x=s.f&&s.f[i];
+    const cls=x?"l"+x.lv:"lx";
+    const icon=L.divIcon({className:"",iconSize:[30,30],iconAnchor:[15,15],html:`<div class="mk ${cls}${fav.has(s.id)?" fav":""}">${x?arrowSvg(x.wd):""}</div>`});
+    const m=L.marker([s.la,s.lo],{icon,title:s.n}).addTo(mLayer);
+    m.bindTooltip(esc(s.n),{permanent:true,direction:"bottom",offset:[0,14],className:"lbl"});
+    m.on("click",()=>openCard(s.id));
+  });
+}
+
+/* ---------- karta ---------- */
+function rose(s,x){
+  const R=58,c=70,P=a=>[c+R*Math.sin(a*Math.PI/180),c-R*Math.cos(a*Math.PI/180)];
+  const sec=s.r.map(([f,t])=>{const span=((t-f+360)%360)||360;if(span>=359)return`<circle cx="${c}" cy="${c}" r="${R}" fill="#16a34a" opacity=".5"/>`;
+    const [x1,y1]=P(f),[x2,y2]=P(f+span);return`<path d="M${c} ${c}L${x1.toFixed(1)} ${y1.toFixed(1)}A${R} ${R} 0 ${span>180?1:0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}Z" fill="#16a34a" opacity=".5"/>`}).join("");
+  let arr="";
+  if(x){const [ax,ay]=P(x.wd);const col=x.lv===2?"#0f1c28":x.lv===1?"#b45309":"#dc2626";
+    arr=`<g transform="rotate(${x.wd} ${c} ${c})"><line x1="${c}" y1="${c-R-6}" x2="${c}" y2="${c-14}" stroke="${col}" stroke-width="4" stroke-linecap="round"/><path d="M${c-8} ${c-24}L${c} ${c-10}L${c+8} ${c-24}Z" fill="${col}"/></g>`;}
+  const lb=[["S",0],["V",90],["J",180],["Z",270]].map(([t,a])=>{const [lx,ly]=[c+(R+9)*Math.sin(a*Math.PI/180),c-(R+9)*Math.cos(a*Math.PI/180)];return`<text x="${lx}" y="${ly+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#5b6b7a">${t}</text>`}).join("");
+  return`<svg viewBox="0 0 140 140" width="150" height="150"><circle cx="${c}" cy="${c}" r="${R}" fill="#f1f5f9" stroke="#cbd5e1"/>${sec}${lb}${arr}<circle cx="${c}" cy="${c}" r="4" fill="#0f1c28"/></svg>`;
+}
+const thermW=c=>c<0.3?"žiadna":c<1?"slabá":c<2?"stredná":c<3?"silná":"veľmi silná";
+const windW=w=>w<5?"bezvetrie":w<12?"slabý":w<20?"mierny":w<28?"silnejší":"silný";
+const skyIc=x=>x.pr>0.3||x.pp>=60?(x.cape>1000?"⛈️":"🌧️"):x.cape>1500?"⛈️":x.cc>80?"☁️":x.cc>40?"⛅":"☀️";
+function daySentence(s,i){
+  const d=times[i].toDateString();
+  const hs=s.f.map((x,k)=>({x,t:times[k]})).filter(o=>o.t.toDateString()===d&&o.t.getHours()>=9&&o.t.getHours()<=18);
+  const good=hs.filter(o=>o.x.lv===2),okish=hs.filter(o=>o.x.lv>=1);
+  const t=times[i],now=new Date(),tom=new Date(now);tom.setDate(now.getDate()+1);
+  const day=d===now.toDateString()?"Dnes":d===tom.toDateString()?"Zajtra":(dn[t.getDay()][0].toUpperCase()+dn[t.getDay()].slice(1));
+  const best=Math.max(0,...hs.map(o=>o.x.climb));
+  if(good.length){const a=good[0].t,b=good[good.length-1].t;
+    return{lv:2,txt:`${day} sa dá lietať približne od ${hh(a)} do ${String(b.getHours()+1).padStart(2,"0")}:00. Termika ${thermW(best)}${best>=0.3?" (do "+best.toFixed(1)+" m/s)":""}.`}}
+  if(okish.length){const r=[...new Set(okish.flatMap(o=>o.x.why))].slice(0,2).join(", ");
+    return{lv:1,txt:`${day} je to hraničné – ${r||"podmienky na hrane"}. Len pre skúsených, začiatočník radšej počká.`}}
+  const cnt={};hs.forEach(o=>o.x.why.forEach(w=>cnt[w]=(cnt[w]||0)+1));
+  const r=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,2).map(e=>e[0]).join(", ");
+  return{lv:0,txt:`${day} sa lietať nedá – ${r||"zlé podmienky"}.`};
+}
+function openCard(id,keep){
+  const s=sites.find(x=>x.id===id);if(!s)return;selId=id;
+  const i=ti(),x=s.f&&s.f[i];const c=$("card");
+  if(!x){c.hidden=false;c.innerHTML=`<div class="ch"><h2>${esc(s.n)}</h2><button class="x" id="cX">✕</button></div><p>Predpoveď sa ešte načítava…</p>`;$("cX").onclick=closeCard;return}
+  const sen=daySentence(s,i);
+  const d=times[i].toDateString();
+  const strip=s.f.map((y,k)=>({y,k,t:times[k]})).filter(o=>o.t.toDateString()===d&&o.t.getHours()>=7&&o.t.getHours()<=20);
+  const col=["#dc2626","#f59e0b","#16a34a"];
+  const typ=(s.ty||"").split("").map(t=>({s:"svahové",t:"termické",k:"školské"}[t])).filter(Boolean).join(", ");
+  const rng=s.r.map(([f,t])=>comp(f)+" – "+comp(t)).join(", ");
+  c.hidden=false;
+  c.innerHTML=`<div class="ch"><div><h2>${esc(s.n)}</h2><small>${Math.round(x.al)} m n. m.${typ?" · "+typ:""}</small></div><button class="x" id="cX" aria-label="Zavrieť">✕</button></div>
+  <div class="verd l${sen.lv}">${esc(sen.txt)}</div>
+  <div class="rose">${rose(s,x)}<div>
+    <p><b>${hh(times[i])}</b> – ${x.lv===2?"✅ vhodné":x.lv===1?"⚠️ hraničné":"⛔ nevhodné"}</p>
+    <p>Zelený výsek = odkiaľ sa tu štartuje (${esc(rng)}).</p>
+    <p>Šípka = odkiaľ fúka vietor: <b>${comp(x.wd)}</b>, ${windW(x.ws)} ${ms(x.ws)} m/s.${s.mx?` Limit štartovačky ${ms(s.mx)} m/s.`:""}</p>
+    ${x.why.length?`<p style="color:#b45309">${esc(x.why.join(", "))}</p>`:""}
+  </div></div>
+  <div class="ic">
+    <div><b>${skyIc(x)}</b>obloha</div>
+    <div><b>${ms(x.ws)}</b>vietor m/s<br>nárazy ${ms(x.gust)}</div>
+    <div><b>${x.climb.toFixed(1)}</b>stúpanie m/s<br>${thermW(x.climb)}</div>
+    <div><b>${(Math.round(x.top/100)/10).toFixed(1)}</b>strop km<br>oblaky ${(Math.round(x.base/100)/10).toFixed(1)} km</div>
+  </div>
+  <div style="font-size:13px;font-weight:600">Celý deň (klikni na hodinu):</div>
+  <div class="strip">${strip.map(o=>`<div data-k="${o.k}" class="${o.k===i?"cur":""}" style="background:${col[o.y.lv]}" title="${hh(o.t)}">${o.y.climb>=0.3?o.y.climb.toFixed(1):""}</div>`).join("")}</div>
+  <div class="sh">${strip.map(o=>`<span>${o.t.getHours()}</span>`).join("")}</div>
+  <div style="font-size:13px;margin-top:8px;color:var(--mut)">Vietor vo výške: ~1500 m ${x.w85==null?"–":comp(x.d85)+" "+ms(x.w85)} m/s · ~3000 m ${x.w70==null?"–":comp(x.d70)+" "+ms(x.w70)} m/s · zrážky ${x.pp} % · CAPE ${Math.round(x.cape)}</div>
+  <div class="acts"><button id="cF">${fav.has(s.id)?"★ V obľúbených":"☆ Pridať do obľúbených"}</button>${s.cu?`<button id="cD">Zmazať miesto</button>`:""}</div>
+  <div class="srcb">${s.cu?"":`<button data-src="antik">📡 Živá stanica</button>`}<button data-src="windy">🌬️ Windy</button></div>
+  <div id="srcF"></div>
+  <div class="acts"><b style="font-size:13px;width:100%">Ďalšie zdroje:</b>
+   ${s.cu?"":`<a href="https://startovacky.antik.sk/?s=${encodeURIComponent(s.id)}" target="_blank" rel="noopener">Štartovačky Antik</a>`}
+   <a href="https://www.windy.com/${s.la}/${s.lo}?${s.la},${s.lo},11" target="_blank" rel="noopener">Windy</a>
+   <a href="https://www.shmu.sk/sk/?page=1&id=meteo_radar" target="_blank" rel="noopener">SHMÚ radar</a>
+   <a href="https://www.shmu.sk/sk/?page=474" target="_blank" rel="noopener">SHMÚ ALADIN vietor</a>
+   <a href="https://www.shmu.sk/sk/?page=769" target="_blank" rel="noopener">SHMÚ meteogram</a>
+   <a href="https://www.shmu.sk/sk/?page=66" target="_blank" rel="noopener">SHMÚ družica</a>
+   <a href="https://www.google.com/maps/dir/?api=1&destination=${s.la},${s.lo}" target="_blank" rel="noopener">Navigovať</a></div>
+  <div class="note">Stúpanie, strop a oblaky sú odhad z modelu Open-Meteo. O lete vždy rozhoduje pilot na štarte – pozri aj živú meteostanicu.</div>`;
+  $("cX").onclick=closeCard;
+  $("cF").onclick=()=>{fav.has(s.id)?fav.delete(s.id):fav.add(s.id);ls("pg_fav",[...fav]);drawMarkers();openCard(s.id,true)};
+  if(s.cu)$("cD").onclick=e=>{if(e.target.dataset.arm!=="1"){e.target.dataset.arm="1";e.target.textContent="Naozaj zmazať?";return}
+    const k=sites.indexOf(s);sites.splice(k,1);custom=custom.filter(c=>c.id!==s.id);ls("pg_custom",custom);closeCard();drawMarkers()};
+  c.querySelector(".srcb").onclick=e=>{const b=e.target.closest("[data-src]");if(!b)return;
+    const on=b.classList.contains("on");c.querySelectorAll(".srcb button").forEach(x=>x.classList.remove("on"));
+    if(on){$("srcF").innerHTML="";return}b.classList.add("on");
+    const u=b.dataset.src==="antik"?`https://startovacky.antik.sk/station/${encodeURIComponent(s.id)}?embed=1`
+      :`https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&metricWind=m%2Fs&zoom=10&overlay=wind&product=ecmwf&level=surface&lat=${s.la}&lon=${s.lo}&detailLat=${s.la}&detailLon=${s.lo}&detail=true&marker=true`;
+    $("srcF").innerHTML=`<iframe src="${u}" title="zdroj" loading="lazy" style="width:100%;height:${b.dataset.src==="antik"?420:460}px;border:0;border-radius:10px;margin-top:8px;background:#eef2f6"></iframe><div class="note">Ak sa nezobrazí, použi odkazy nižšie.</div>`};
+  c.querySelector(".strip").onclick=e=>{const b=e.target.closest("[data-k]");if(b){const k=idx.indexOf(+b.dataset.k);if(k>=0)setCur(k)}};
+  if(!keep&&window.innerWidth<=600)map.panTo([s.la-0.15*(8/Math.max(8,map.getZoom())),s.lo]);
+}
+function closeCard(){$("card").hidden=true;selId=null}
+
+/* ---------- vrstva farieb (termika/oblaky/dážď) ---------- */
+function gval(la,lo,fn){
+  const G=grid;if(!G)return null;
+  const fi=(la-G.lats[0])/(G.lats[1]-G.lats[0]),fj=(lo-G.lons[0])/(G.lons[1]-G.lons[0]);
+  if(fi<0||fj<0||fi>G.lats.length-1||fj>G.lons.length-1)return null;
+  const i0=Math.min(Math.floor(fi),G.lats.length-2),j0=Math.min(Math.floor(fj),G.lons.length-2),a=fi-i0,b=fj-j0,W=G.lons.length;
+  const v=(i,j)=>fn(G.p[i*W+j]);
+  const v00=v(i0,j0),v01=v(i0,j0+1),v10=v(i0+1,j0),v11=v(i0+1,j0+1);
+  if(Array.isArray(v00))return v00.map((_,q)=>(v00[q]*(1-b)+v01[q]*b)*(1-a)+(v10[q]*(1-b)+v11[q]*b)*a);
+  return (v00*(1-b)+v01*b)*(1-a)+(v10*(1-b)+v11*b)*a;
+}
+const pcache=new Map();
+function pval(p,kind){
+  const i=ti(),k=kind+i,h=p.h;
+  if(!p.c)p.c={};if(p.c[k]!==undefined)return p.c[k];
+  let r;
+  if(kind==="termika")r=climbAt(h.temperature_2m[i]??0,h.dew_point_2m[i]??0,h.boundary_layer_height[i]??0,h.shortwave_radiation[i]??0,p.ge);
+  else if(kind==="oblaky")r=h.cloud_cover[i]??0;
+  else if(kind==="dazd")r=h.precipitation[i]??0;
+  else{const lev=kind.slice(1);const sp=lev==="10"?h.wind_speed_10m[i]:lev==="850"?h.wind_speed_850hPa[i]:h.wind_speed_700hPa[i];const dr=lev==="10"?h.wind_direction_10m[i]:lev==="850"?h.wind_direction_850hPa[i]:h.wind_direction_700hPa[i];r=toUV(sp??0,dr??0)}
+  return p.c[k]=r;
+}
+const RAMP={
+ termika:[[0,[0,0,0,0]],[0.3,[255,255,160,0]],[0.8,[255,235,120,110]],[1.5,[255,170,50,150]],[2.3,[240,80,40,170]],[3.2,[170,30,140,180]]],
+ oblaky:[[0,[255,255,255,0]],[30,[255,255,255,20]],[70,[235,240,245,110]],[100,[220,225,232,170]]],
+ dazd:[[0,[60,140,255,0]],[0.1,[60,140,255,90]],[1,[30,90,255,150]],[4,[120,40,220,180]]]
+};
+function ramp(kind,v){const R=RAMP[kind];if(v<=R[0][0])return R[0][1];for(let k=1;k<R.length;k++)if(v<=R[k][0]){const [a,ca]=R[k-1],[b,cb]=R[k],t=(v-a)/(b-a);return ca.map((c,q)=>c+(cb[q]-c)*t)}return R[R.length-1][1]}
+function drawHeat(){
+  const cv=$("heat"),W=cv.clientWidth,H=cv.clientHeight,ctx=cv.getContext("2d");
+  cv.width=W;cv.height=H;ctx.clearRect(0,0,W,H);
+  legend();
+  if(!grid||st.lay==="ziadna")return;
+  const S=8,w=Math.ceil(W/S),h=Math.ceil(H/S),sm=document.createElement("canvas");sm.width=w;sm.height=h;
+  const sc=sm.getContext("2d"),img=sc.createImageData(w,h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const ll=map.containerPointToLatLng([x*S+S/2,y*S+S/2]);
+    const v=gval(ll.lat,ll.lng,p=>pval(p,st.lay));if(v==null)continue;
+    const c=ramp(st.lay,v),o=(y*w+x)*4;img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=c[3];
+  }
+  sc.putImageData(img,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(sm,0,0,w*S,h*S);
+}
+function legend(){
+  const L2={termika:["termika","linear-gradient(90deg,rgba(255,235,120,.6),#ffaa32,#f05028,#aa1e8c)","slabá → silná"],oblaky:["oblačnosť","linear-gradient(90deg,transparent,#dce1e8)","jasno → zamračené"],dazd:["zrážky","linear-gradient(90deg,rgba(60,140,255,.4),#1e5aff,#7828dc)","slabé → silné"]}[st.lay];
+  const lv={"10":"pri zemi","850":"~1500 m","700":"~3000 m"}[st.lev];
+  $("legL").innerHTML=(L2?`${L2[0]}: <span class="grad" style="background:${L2[1]}"></span> ${L2[2]} · `:"")+`prúdy = vietor ${lv}: <span class="grad" style="background:linear-gradient(90deg,#9be7ff,#7cf29a,#ffe14d,#ff8a3d,#ff3d6e)"></span> slabý → silný`;
+}
+
+/* ---------- animácia vetra ---------- */
+const wc=$("wind"),wx=wc.getContext("2d");let parts=[],running=true;
+function resetP(){
+  wc.width=wc.clientWidth;wc.height=wc.clientHeight;wx.clearRect(0,0,wc.width,wc.height);
+  const n=Math.min(2200,Math.round(wc.width*wc.height/900));
+  parts=Array.from({length:n},()=>({x:Math.random()*wc.width,y:Math.random()*wc.height,a:Math.random()*80|0}));
+}
+const spCol=s=>s<8?"155,231,255":s<16?"124,242,154":s<25?"255,225,77":s<35?"255,138,61":"255,61,110";
+function step(){
+  requestAnimationFrame(step);
+  if(!running||!grid)return;
+  wx.globalCompositeOperation="destination-in";wx.fillStyle="rgba(0,0,0,0.9)";wx.fillRect(0,0,wc.width,wc.height);
+  wx.globalCompositeOperation="source-over";wx.lineWidth=1.6;
+  const kind="w"+st.lev;
+  for(const p of parts){
+    const ll=map.containerPointToLatLng([p.x,p.y]);
+    const uv=gval(ll.lat,ll.lng,q=>pval(q,kind));
+    if(!uv||p.a++>90){p.x=Math.random()*wc.width;p.y=Math.random()*wc.height;p.a=0;continue}
+    const sp=Math.hypot(uv[0],uv[1]),k=0.09;
+    const nx=p.x+uv[0]*k,ny=p.y-uv[1]*k;
+    wx.strokeStyle=`rgba(${spCol(sp)},0.85)`;wx.beginPath();wx.moveTo(p.x,p.y);wx.lineTo(nx,ny);wx.stroke();
+    p.x=nx;p.y=ny;
+    if(p.x<0||p.y<0||p.x>wc.width||p.y>wc.height){p.x=Math.random()*wc.width;p.y=Math.random()*wc.height;p.a=0}
+  }
+}
+if(!matchMedia("(prefers-reduced-motion: reduce)").matches)requestAnimationFrame(step);
+map.on("movestart zoomstart",()=>{running=false;wx.clearRect(0,0,wc.width,wc.height);$("heat").getContext("2d").clearRect(0,0,9999,9999)});
+map.on("moveend zoomend",()=>{running=true;resetP();drawHeat()});
+const ro=new ResizeObserver(()=>{map.invalidateSize();resetP();drawHeat()});ro.observe(document.body);
+
+/* ---------- ovládanie ---------- */
+const syncBtns=()=>{$("gLay").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.l===st.lay));$("gLev").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===st.lev));$("fil").value=st.fil;$("base").value=st.base};
+syncBtns();
+$("gLay").onclick=e=>{const b=e.target.closest("[data-l]");if(!b)return;st.lay=b.dataset.l;saveUI();syncBtns();drawHeat()};
+$("gLev").onclick=e=>{const b=e.target.closest("[data-v]");if(!b)return;st.lev=b.dataset.v;saveUI();syncBtns();resetP();legend()};
+$("fil").onchange=e=>{st.fil=e.target.value;saveUI();drawMarkers()};
+$("base").onchange=e=>{st.base=e.target.value;saveUI();map.removeLayer(baseL);baseL=BASES[st.base];baseL.addTo(map)};
+
+/* ---------- vlastné miesto ---------- */
+let pickMode=false,pick=null;
+$("fD").innerHTML=Object.keys(DIRS).map(k=>`<label><input type="checkbox" value="${k}">${k}</label>`).join("");
+$("bAdd").onclick=()=>{pickMode=!pickMode;$("bAdd").classList.toggle("on",pickMode);$("msg").textContent=pickMode?"Klikni na mape na miesto štartu…":"";map.getContainer().style.cursor=pickMode?"crosshair":""};
+map.on("click",e=>{if(!pickMode)return;pickMode=false;$("bAdd").classList.remove("on");$("msg").textContent="";map.getContainer().style.cursor="";
+  pick=e.latlng;$("fPos").textContent=pick.lat.toFixed(4)+", "+pick.lng.toFixed(4);$("fN").value="";$("fAl").value="";$("fD").querySelectorAll("input").forEach(c=>c.checked=false);$("dlg").hidden=false;$("fN").focus()});
+$("fC").onclick=()=>{$("dlg").hidden=true};
+$("frm").addEventListener("submit",async e=>{e.preventDefault();if(!pick)return;
+  const r=[...$("fD").querySelectorAll("input:checked")].map(c=>[(DIRS[c.value]+337.5)%360,(DIRS[c.value]+22.5)%360]);
+  const s={id:"c"+Date.now(),n:$("fN").value.trim()||"Moje miesto",la:+pick.lat.toFixed(4),lo:+pick.lng.toFixed(4),al:parseInt($("fAl").value)||0,r:r.length?r:[[0,359]],ty:"",mx:0,cu:1};
+  custom.push(s);ls("pg_custom",custom);sites.push(s);fav.add(s.id);ls("pg_fav",[...fav]);$("dlg").hidden=true;
+  try{await loadSites([s])}catch(err){}
+  drawMarkers();openCard(s.id)});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){$("dlg").hidden=true;closeCard()}});
+
+legend();loadAll();
+}
+</script>
+</body>
+</html>
