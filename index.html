@@ -122,6 +122,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .strip div.cur{outline:2px solid #fff;outline-offset:1px}
 .sh{display:grid;grid-template-columns:repeat(14,1fr);gap:2px;font-size:10px;color:var(--mut);text-align:center}
 .lch{display:grid;gap:6px;margin-top:10px}.lch a{font-size:12px}.lch div{display:grid;grid-template-columns:12px 1fr;column-gap:8px;background:var(--nav2);border-radius:10px;padding:8px 10px}.lch i{width:11px;height:11px;border-radius:50%;margin-top:5px;grid-row:span 3}.lch small{color:var(--mut);font-size:12px}.lch span{font-size:13px}
+.prof{display:grid;gap:4px;margin-top:6px}.prof div{display:grid;grid-template-columns:70px 1fr auto auto;gap:10px;align-items:center;background:var(--nav2);border-radius:8px;padding:6px 10px;font-size:14px}.prof small{color:var(--mut);font-size:12px}
+.pl{font-size:11px;color:var(--mut);margin-top:6px}.pw{display:grid;grid-template-columns:repeat(14,1fr);gap:2px;text-align:center;font-size:15px;font-weight:700;line-height:1}.pw i{display:block;font-style:normal;font-size:10px;margin-top:2px}
 .srcb{display:flex;gap:6px;margin-top:12px}.srcb button{flex:1;font-size:14px}
 .acts{display:flex;gap:6px 12px;flex-wrap:wrap;margin-top:12px;font-size:14px}
 .acts a{color:#7fa6ff}
@@ -205,6 +207,7 @@ const ms=v=>(v/3.6).toFixed(1);
 const hh=d=>String(d.getHours()).padStart(2,"0")+":00";
 const toUV=(s,d)=>[-s*Math.sin(d*Math.PI/180),-s*Math.cos(d*Math.PI/180)];
 const COL=["#ef4444","#f59e0b","#22c55e"];
+const wcol=k=>{const m=k/3.6;return m<3?"#ffffff":m<5.5?"#9be7ff":m<8?"#ffe14d":"#ff5d7a"};
 
 const LAUNCH={
  slopovo:[{n:"Južný štart",f:130,t:220,la:48.5951,lo:19.8437,al:840},{n:"Východný štart",f:30,t:130,la:48.59709,lo:19.84123,al:840}]
@@ -326,7 +329,15 @@ function calc(h,i,s,ge){
   const nd=lv;
   const dd=rdist(wd,s.r);
   if(ws>=6){if(dd>40)bad("vietor fúka z nesprávnej strany");else if(dd>15)meh("vietor trochu zboku");}
-  return {up,nd,ws,wd,gust,w85,d85,w70:g("wind_speed_700hPa"),d70:g("wind_direction_700hPa"),base,top,climb,cc,lc,pp,pr,cape,lv,why,T,al};
+  /* výškový vietor 600/1000/1500 m nad štartom – interpolácia medzi tlakovými hladinami */
+  const lev=[{z:ge+10,s:w10,d:d10}];
+  PL.forEach(l=>{const z=g(`geopotential_height_${l}hPa`),sp=g(`wind_speed_${l}hPa`),dr=g(`wind_direction_${l}hPa`);if(z!=null&&sp!=null&&z>ge+10)lev.push({z,s:sp,d:dr})});
+  lev.sort((a,b)=>a.z-b.z);
+  const prof=[600,1000,1500].map(agl=>{const z=al+agl;let k=lev.findIndex(L=>L.z>=z);
+    if(k<0)return{agl,z,ws:null};let A,B;if(k===0){A=B=lev[0]}else{A=lev[k-1];B=lev[k]}
+    const t=B.z===A.z?0:(z-A.z)/(B.z-A.z),[ua,va]=toUV(A.s,A.d),[ub,vb]=toUV(B.s,B.d),u=ua+(ub-ua)*t,v=va+(vb-va)*t;
+    return{agl,z,ws:Math.hypot(u,v),wd:(Math.atan2(-u,-v)*180/Math.PI+360)%360}});
+  return {prof,up,nd,ws,wd,gust,w85,d85,w70:g("wind_speed_700hPa"),d70:g("wind_direction_700hPa"),base,top,climb,cc,lc,pp,pr,cape,lv,why,T,al};
 }
 function climbAt(T,Td,blh,sw){
   const base=Math.max(0,125*(T-Td)),top=Math.min(blh,base||blh);
@@ -335,7 +346,8 @@ function climbAt(T,Td,blh,sw){
 }
 
 /* ---------- načítanie ---------- */
-const SV="temperature_2m,dew_point_2m,cloud_cover,cloud_cover_low,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cape,lifted_index,boundary_layer_height,shortwave_radiation,wind_speed_850hPa,wind_direction_850hPa,wind_speed_700hPa,wind_direction_700hPa";
+const PL=[975,950,925,900,850,800,750,700];
+const SV=PL.map(l=>`wind_speed_${l}hPa,wind_direction_${l}hPa,geopotential_height_${l}hPa`).join(",")+",temperature_2m,dew_point_2m,cloud_cover,cloud_cover_low,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cape,lifted_index,boundary_layer_height,shortwave_radiation";
 const GV="temperature_2m,dew_point_2m,cloud_cover,precipitation,wind_speed_10m,wind_direction_10m,wind_speed_850hPa,wind_direction_850hPa,wind_speed_700hPa,wind_direction_700hPa,boundary_layer_height,shortwave_radiation";
 /* jednoduchá cache v prehliadači (IndexedDB) – predpoveď platí 45 minút, ďalšie otvorenie je okamžité */
 const IDB=(()=>{let dbp=null;const open=()=>dbp||(dbp=new Promise((res,rej)=>{try{const r=indexedDB.open("letova-mapa",1);r.onupgradeneeded=()=>r.result.createObjectStore("c");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}));
@@ -529,6 +541,9 @@ function openCard(id,fly){
     ${x.up?`<p style="color:#93c5fd">↗ ${esc(x.up)}</p>`:""}
   </div></div>
   <div class="lch">${launches(s).map(L=>{const q=launchLv(x,L);return`<div><i style="background:${q.lv<0?"#7a8794":COL[q.lv]}"></i><b>${esc(L.n)}</b><small>${comp(L.f)}–${comp(L.t)} · ${L.f}–${L.t}°${L.al?" · ▲ "+L.al+" m":""}</small><span>${q.lv===2?"✅":q.lv===1?"⚠️":"⛔"} ${esc(q.txt)}</span></div>`}).join("")}</div>
+  <div style="font-size:14px;font-weight:700;margin-top:12px">Výškový vietor nad štartom</div>
+  <div class="prof">${x.prof.slice().reverse().map(P=>P.ws==null?`<div><b>${P.agl} m</b><small>${Math.round(P.z)} m n. m.</small><span>–</span><span></span></div>`:`<div><b>${P.agl} m</b><small>${Math.round(P.z)} m n. m.</small><span style="color:${wcol(P.ws)}">${arr(P.wd)} od ${comp(P.wd)}</span><span style="color:${wcol(P.ws)}"><b>${ms(P.ws)}</b> m/s</span></div>`).join("")}
+    <div><b>pri zemi</b><small>${Math.round(x.al)} m n. m.</small><span style="color:${wcol(x.ws)}">${arr(x.wd)} od ${comp(x.wd)}</span><span style="color:${wcol(x.ws)}"><b>${ms(x.ws)}</b> m/s</span></div></div>
   <div class="ic">
     <div><b>${skyIc(x)}</b>obloha</div>
     <div><b>${ms(x.ws)}</b>vietor m/s<br>nárazy ${ms(x.gust)}</div>
@@ -538,6 +553,9 @@ function openCard(id,fly){
   <div style="font-size:13px;font-weight:600">Celý deň (klikni na hodinu):</div>
   <div class="strip">${strip.map(o=>`<div data-k="${o.k}" class="${o.k===i?"cur":""}" style="background:${COL[o.y.lv]}">${o.y.climb>=0.3?o.y.climb.toFixed(1):""}</div>`).join("")}</div>
   <div class="sh">${strip.map(o=>`<span>${o.t.getHours()}</span>`).join("")}</div>
+  ${[2,1,0].map(q=>`<div class="pl">${["600 m","1000 m","1500 m"][q]} nad štartom</div><div class="pw">${strip.map(o=>{const P=o.y.prof[q];return P.ws==null?"<span>–</span>":`<span style="color:${wcol(P.ws)}" title="${hh(o.t)} · od ${comp(P.wd)} ${ms(P.ws)} m/s">${arr(P.wd)}<i>${Math.round(P.ws/3.6)}</i></span>`}).join("")}</div>`).join("")}
+  <div class="pl">pri zemi</div><div class="pw">${strip.map(o=>`<span style="color:${wcol(o.y.ws)}">${arr(o.y.wd)}<i>${Math.round(o.y.ws/3.6)}</i></span>`).join("")}</div>
+  <div class="note" style="margin-top:4px">Šípky ukazujú, kam vietor fúka, číslo = m/s.</div>
   <div class="note">Vietor hore: ~1500 m ${x.w85==null?"–":comp(x.d85)+" "+ms(x.w85)} m/s · ~3000 m ${x.w70==null?"–":comp(x.d70)+" "+ms(x.w70)} m/s · zrážky ${x.pp} % · CAPE ${Math.round(x.cape)}</div>
   <div style="font-size:14px;font-weight:700;margin-top:14px">Pristátie a parkovanie</div>
   <div class="lch" id="lzList">${landHtml(s)}</div>
